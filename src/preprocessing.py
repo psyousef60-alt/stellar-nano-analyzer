@@ -41,7 +41,7 @@ def prepare_data_splits(data, test_size = 0.2, random_state = 42):
     X_train_scaled = scaler.fit_transform(X_trin)
     X_test_scaled = scaler.transform(X_test)
     
-    return X_train_scaled, X_test_scaled, Y_train, Y_test, label_encoder, scaler
+    return X_train_scaled, X_test_scaled, Y_train, Y_test, scaler, label_encoder
 
 if __name__ == "__main__":
     raw_data = pd.read_csv("data/stellar_data.csv")
