@@ -1,4 +1,30 @@
-data/*
-!data/.gitkeep
+# Python & Caches
 __pycache__/
-.ipnb_checkpoints/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Raw / Large Datasets (prevent GitHub 100MB limit errors)
+*.csv
+!data/sample_template.csv
+data/raw/
+
+# IDE & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment Variables & Secrets
+.env
+.streamlit/secrets.toml

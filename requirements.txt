@@ -1,7 +1,13 @@
-numpy
-pandas
-scikit-learn
-matplotlib
-seaborn
-joblib
-jupyter
+# Core Data & Machine Learning
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+joblib>=1.3.0
+
+# Visualization
+matplotlib>=3.8.0
+seaborn>=0.13.0
+plotly>=5.20.0
+
+# Interactive Web App
+streamlit>=1.35.0
