@@ -52,7 +52,7 @@ APP_TITLE = "Stellar Intelligence // SDSS Spectral Classifier"
 MINUS = "\u2212"
 NB_MINUS = "\u00a0\u2212\u00a0"   # minus sign with non-breaking spaces, keeps "g - r" on one line
 DOT = "\u00b7"
-CREDIT = f"Yousef Mohamed Magdy {DOT} ID 42511126 {DOT} Faculty of Artificial Intelligence, Delta University"
+CREDIT = f"Yousef Mohamed Magdy {DOT} Faculty of Artificial Intelligence, Delta University"
 
 CORE_FEATURES = ["redshift", "u", "g", "r", "i", "z"]
 META_FEATURES = ["alpha", "delta", "plate", "MJD"]
