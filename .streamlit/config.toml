@@ -1,7 +1,18 @@
+# Stellar Intelligence // SDSS Spectral Classifier
+# Place this file at <project-root>/.streamlit/config.toml and start the app from <project-root>:
+#     streamlit run app/app.py
+# The palette below mirrors the CSS variables in app/app.py (deep-midnight canvas, slate surfaces, sky accent).
+
 [theme]
 base = "dark"
 primaryColor = "#38BDF8"
-backgroundColor = "#050814"
-secondaryBackgroundColor = "#0B1124"
-textColor = "#E2E8F0"
+backgroundColor = "#070B14"
+secondaryBackgroundColor = "#0F172A"
+textColor = "#F1F5F9"
 font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
