@@ -295,8 +295,8 @@ Open `sdss_stellar_classification_report.html` directly in any modern web browse
 **Yousef Mohamed Magdy**   
 Faculty of Artificial Intelligence — Delta University for Science and Technology
 
-[GitHub](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fpsyousef60-alt)
-[LinkedIn](https://www.google.com/search?q=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fyousef-mohamed-162419382)
+[LinkedIn](www.linkedin.com/in/yousef-mohamed-162419382)
+
 
 ---
 
