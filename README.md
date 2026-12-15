@@ -1,4 +1,3 @@
-&lt;div align=&quot;center&quot;&gt;
 
 # 🌌 Stellar Intelligence — SDSS Spectral Classifier
 
@@ -8,11 +7,6 @@
 [Scikit-Learn](https://www.google.com/search?q=https%3A%2F%2Fscikit-learn.org%2F)
 [Streamlit](https://www.google.com/search?q=https%3A%2F%2Fstreamlit.io%2F)
 [Plotly](https://www.google.com/search?q=https%3A%2F%2Fplotly.com%2F)
-
-
-
-
-&lt;/div&gt;
 
 ---
 
@@ -184,11 +178,6 @@ The project ships with a custom-styled **Deep-Space Observatory** application (`
 * At startup, `app/app.py` inspects `models/feature_names.joblib` and **dynamically adapts** its UI and batch validator—collecting core inputs (`redshift, u, g, r, i, z`), activating survey metadata (`alpha, delta, plate, MJD`) only if the saved model expects them, and automatically computing colour indices (`u-g`, `g-r`, `r-i`, `i-z` or underscore variants) if listed.
 * If any `.joblib` artifact is missing or incompatible with the installed `scikit-learn` version, the app renders a clean diagnostic panel listing searched paths and exact remediation steps while keeping the Benchmark and Guide tabs fully functional.
 
-&lt;!-- Add screenshots inside an assets/ folder and uncomment to showcase the UI:
-&lt;div align=&quot;center&quot;&gt;
-  &lt;img src=&quot;assets/live_classifier.png&quot; alt=&quot;Live Celestial Classifier Preview&quot; width=&quot;90%&quot;&gt;
-&lt;/div&gt;
---&gt;
 
 ---
 
@@ -292,15 +281,12 @@ Open `sdss_stellar_classification_report.html` directly in any modern web browse
 
 ## 👤 Author
 
-**Yousef Mohamed Magdy**  
-ID: `42511126` • Section: `A4`  
+**Yousef Mohamed Magdy**   
 Faculty of Artificial Intelligence — Delta University for Science and Technology
 
-[GitHub](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fpsyousef60-alt)
-[LinkedIn](https://www.google.com/search?q=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fyousef-mohamed-162419382)
+[LinkedIn](www.linkedin.com/in/yousef-mohamed-162419382)
+
 
 ---
 
-&lt;div align=&quot;center&quot;&gt;
-  &lt;sub&gt;Built with Python, Scikit-Learn, Plotly, Chart.js, and Streamlit • Data Source: Sloan Digital Sky Survey (SDSS DR17)&lt;/sub&gt;
-&lt;/div&gt;
+  Built with Python, Scikit-Learn, Plotly, Chart.js, and Streamlit • Data Source: Sloan Digital Sky Survey (SDSS DR17)
