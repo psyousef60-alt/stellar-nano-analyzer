@@ -1,0 +1,2464 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..0776701
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,19 @@
++name: ci
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++
++jobs:
++  test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-python@v5
++        with:
++          python-version: "3.11"
++          cache: pip
++      - run: pip install -r requirements-dev.txt
++      - run: ruff check src scripts tests
++      - run: pytest -q
+diff --git a/.gitignore b/.gitignore
+index 7e3be2c..258a5b7 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -16,7 +16,6 @@ ENV/
+ 
+ # Raw / Large Datasets (prevent GitHub 100MB limit errors)
+ *.csv
+-!data/sample_template.csv
+ data/raw/
+ 
+ # IDE & OS Files
+@@ -27,4 +26,10 @@ Thumbs.db
+ 
+ # Environment Variables & Secrets
+ .env
+-.streamlit/secrets.toml
+\ No newline at end of file
++.streamlit/secrets.toml
++
++# Tooling caches
++.pytest_cache/
++.ruff_cache/
++.coverage
++htmlcov/
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..fc5cd80
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 Youssef Mohamed Magdy
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/README.md b/README.md
+index 48d13c8..112e160 100644
+--- a/README.md
++++ b/README.md
+@@ -1,292 +1,136 @@
++# SDSS Stellar Classification
+ 
+-# 🌌 Stellar Intelligence — SDSS Spectral Classifier
++Given five optical magnitudes and a redshift, predict whether an object in the Sloan Digital Sky Survey is a star, a galaxy or a quasar. This repo has the cleaning code, the two training notebooks, a small training script, and a Streamlit app that scores a single object or a whole CSV.
+ 
+-**An End-to-End Machine Learning Pipeline, Interactive Deep-Space Observatory App & Academic Research Report for Classifying 100,000 Stars, Galaxies, and Quasars**
++I built it in December 2026 to work through the whole path once: raw catalogue, cleaning, model comparison, and something another person can actually run.
+ 
+-[Python](https://www.google.com/search?q=https%3A%2F%2Fwww.python.org%2F)
+-[Scikit-Learn](https://www.google.com/search?q=https%3A%2F%2Fscikit-learn.org%2F)
+-[Streamlit](https://www.google.com/search?q=https%3A%2F%2Fstreamlit.io%2F)
+-[Plotly](https://www.google.com/search?q=https%3A%2F%2Fplotly.com%2F)
++## Results
+ 
+----
++Stratified 80/20 split of the cleaned catalogue: 79,999 training rows, 20,000 held-out rows. The metric is macro F1, because galaxies are 59% of the data and plain accuracy would flatter a model that ignores the small classes.
+ 
+-## 🔭 Project Overview
+-
+-Modern astronomical sky surveys generate hundreds of millions of photometric and spectroscopic records, rendering manual taxonomic classification infeasible. **Stellar Intelligence** is a complete, reproducible **Computational Astrophysics & Machine Learning** project trained on **100,000 observations** from the **Sloan Digital Sky Survey (SDSS DR17)** to classify celestial objects into three canonical spectral classes:
+-
+-* 🟡 **`STAR`** — Luminous, point-like stellar bodies residing within the Milky Way, characterized by thermal blackbody continua and near-zero spectroscopic redshift ($z \approx 0$).
+-* 🔵 **`GALAXY`** — Gravitationally bound extragalactic systems of billions of stars, interstellar gas, and dark matter exhibiting extended optical profiles and moderate cosmological redshift.
+-* 🟣 **`QSO` (Quasar)** — Hyper-luminous Active Galactic Nuclei (AGN) powered by accreting supermassive black holes at deep cosmological distances, exhibiting intense UV/optical continua and high redshift.
+-
+-### Key Highlights & Achievements
+-
+-* **97.63% Test Macro F1-Score (`97.97%` Overall Accuracy):** Correctly classified **`19,593 / 20,000`** unseen celestial objects using a pre-pruned **Tuned Random Forest** ensemble, misclassifying only **`2` out of `4,319` stars**.
+-* **Rigorous 3-Family Benchmark:** Evaluated **Linear** (`LogisticRegression`), **Bagging** (`RandomForestClassifier`), and **Boosting** (`HistGradientBoostingClassifier`) architectures under a unified stratified 80/20 holdout split, learning-curve diagnostics, and **5-Fold Stratified Cross-Validation**.
+-* **69% Generalization Gap Reduction:** Pre-pruning regularization (`max_depth=20`, `min_samples_leaf=5`) eliminated sample-level tree memorization—shrinking the Random Forest train–test gap from **`2.37%` down to `0.73%`** with zero loss in unseen Test Macro F1.
+-* **40% Reduction in Hardest Boundary Errors:** Cut Quasar-classified-as-Galaxy misclassifications from **`435`** (linear baseline) down to **`260`**, raising `QSO` Recall from **`0.88`** to **`0.93`**.
+-* **Scientific Interpretability Audit:** Quantified impurity-based feature importances, validating spectroscopic `redshift` as the primary physical driver (**`55.6%`**) while transparently documenting a **`32.7%`** contribution from SDSS survey-targeting metadata (`MJD`, `alpha`, `plate`, `delta`).
+-* **Production 4-Tab Observatory Web App (`app/app.py`):** Built a custom dark-themed **Streamlit + Plotly** observatory featuring real-time single-object inference, Flat $\Lambda$CDM cosmological telemetry, plain-English astrophysical dossiers, batch CSV sky-survey scoring, and an interactive benchmark dashboard.
+-* **Publication-Grade Interactive Research Paper (`sdss_stellar_classification_report.html`):** Packaged the complete methodology and results into a standalone HTML academic report with Chart.js visualizations, Observatory Dark / Journal Light mode, and Print / Save PDF support.
+-
+----
+-
+-## 🏗️ End-to-End System Architecture
+-
+-```mermaid
+-flowchart LR
+-    A["SDSS DR17 Raw Catalog<br/>(100,000 rows × 18 cols)"] --> B["Physical Cleaning<br/>(Remove -9999 sensor fault → 99,999)"]
+-    B --> C["Stratified 80/20 Split<br/>(79,999 Train / 20,000 Test)"]
+-    C --> D["Feature Scaling &<br/>Label Encoding"]
+-    D --> E["3-Family Model Benchmark<br/>(LR • Tuned RF • HGB + 5-Fold CV)"]
+-    E --> F["Serialized Pipeline Artifacts<br/>(models/*.joblib)"]
+-    F --> G["Dynamic Feature Adapter<br/>(Core + Metadata + Colour Indices)"]
+-    G --> H["Streamlit Observatory App<br/>(Live Classifier • Batch CSV • Benchmarks • Guide)"]
+-    E --> I["Interactive HTML Paper<br/>(Chart.js • Dark/Light • Print PDF)"]
+-```
+-
+----
+-
+-## 🛰️ Dataset, EDA & Physical Cleaning
+-
+-The exploratory audit in `notebooks/01_eda_cleaning.ipynb` inspects **`data/stellar_data.csv`** (`100,000` observations across `18` columns, `0` null values, `0` duplicate rows) and applies domain-specific astrophysical cleaning:
+-
+-1. **Sensor-Fault Filtering (`-9999`):** In SDSS photometry, `-9999` denotes a hardware telemetry fault rather than a physical magnitude. Filtering invalid filter magnitudes across `u, g, r, i, z` removes `1` corrupted record, yielding **`99,999` physically valid observations** (`79,999` train / `20,000` test).
+-2. **Multicollinearity Discovery:** Correlation analysis reveals strong collinearity ($r$ up to **`0.97`**) among adjacent optical magnitudes (`u, g, r, i, z`), motivating astronomical **Color Indices** (`u−g`, `g−r`, `r−i`, `i−z`) to capture spectral slope and blackbody temperature.
+-3. **Spatial Drift-Scan Patterns:** Equatorial coordinate plots (`alpha` vs. `delta`) expose SDSS drift-scan strips and calibration regions near the Galactic plane, informing the survey-targeting bias audit in modeling.
+-
+-### Class Distribution & Imbalance
+-
+-| Spectral Class | Cleaned Count | Dataset Share | Test Set Support | Astrophysical Signature |
+-| :--- | :---: | :---: | :---: | :--- |
+-| **`GALAXY`** | `59,445` | `59.45%` | `11,889` | Extended optical profile, pooled starlight, moderate cosmological redshift |
+-| **`STAR`** | `21,593` | `21.59%` | `4,319` | Milky Way point source, thermal atmosphere, near-zero redshift ($z \approx 0$) |
+-| **`QSO`** | `18,961` | `18.96%` | `3,792` | Distant Active Galactic Nucleus (AGN), accretion-disk UV excess, high redshift |
+-| **Total** | **`99,999`** | **`100.00%`** | **`20,000`** | Stratified 80% / 20% split preserving exact class proportions |
+-
+-> **Why `Macro F1-Score` Instead of Accuracy?** Because `GALAXY` accounts for nearly `60%` of the catalog while `QSO` represents `19%`, a naive majority-class classifier achieves `59.45%` accuracy yet only `0.25` Macro F1. **Macro F1** weights `GALAXY`, `QSO`, and `STAR` equally, ensuring high sensitivity on spectrally overlapping Quasars.
+-
+-### Modeling Feature Space (`10` Input Features)
+-
+-| Feature(s) | Category | Wavelength / Unit | Description |
+-| :--- | :--- | :---: | :--- |
+-| **`redshift`** | Spectroscopic | Dimensionless ($z$) | Fractional spectral-line shift from cosmic expansion; primary distance proxy |
+-| **`u`** | Photometric | `355 nm` (mag) | Ultraviolet filter — captures hot stars and quasar UV excess |
+-| **`g`** | Photometric | `469 nm` (mag) | Green filter — primary anchor for optical colour indices |
+-| **`r`** | Photometric | `617 nm` (mag) | Red filter — standard SDSS reference brightness band |
+-| **`i`** | Photometric | `748 nm` (mag) | Near-infrared filter — traces older, cooler stellar populations |
+-| **`z`** | Photometric | `893 nm` (mag) | Infrared filter — penetrates interstellar dust at long wavelengths |
+-| **`alpha`, `delta`** | Equatorial Coords | Degrees (`°`) | Right Ascension (`0°–360°`) and Declination (`-90° to +90°`) sky position |
+-| **`plate`, `MJD`** | Survey Metadata | Plate ID / Days | SDSS spectroscopic plate identifier and Modified Julian Date of observation |
+-
+----
+-
+-## 📊 Model Benchmark & 5-Fold Cross-Validation
+-
+-All models in `notebooks/02_modeling_experiments.ipynb` were trained and evaluated on the identical stratified split (`79,999` train / `20,000` test) with **5-Fold Stratified Cross-Validation** (`scoring='f1_macro'`):
+-
+-### Master Benchmark Comparison
+-
+-| Model | Algorithm Family | Key Hyperparameters | Train Macro F1 | Test Macro F1 | Train–Test Gap | 5-Fold CV Mean ± Std | QSO Recall | Test Accuracy |
+-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+-| **Logistic Regression** | Linear Baseline | `max_iter=1000` | `0.9485` | `0.9515` | `-0.30%` | `0.9479 ± 0.0015` | `0.88` | `95.78%` |
+-| **Random Forest (Default)** | Bagging (Unconstrained) | `n_estimators=100` | `1.0000` | `0.9763` | `2.37%` ⚠️ | — | `0.93` | `97.97%` |
+-| **🏆 Random Forest (Tuned)** | **Bagging (Pre-Pruned)** | `n_estimators=100`, `max_depth=20`, `min_samples_leaf=5` | **`0.9836`** | **`0.9763`** | **`0.73%`** ✅ | **`0.9749 ± 0.0011`** | **`0.93`** | **`97.97%`** |
+-| **HistGradientBoosting** | Boosting Ensemble | `max_iter=200`, `learning_rate=0.1`, `max_depth=10` | `0.9805` | `0.9746` | **`0.59%`** ✅ | `0.9730 ± 0.0009` | **`0.93`** | `97.81%` |
+-
+-### Fold-by-Fold 5-Fold CV Consistency
+-
+-| Model | Fold 1 | Fold 2 | Fold 3 | Fold 4 | Fold 5 | Mean ± Std |
+-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+-| **🏆 Random Forest (Tuned)** | `0.9749` | `0.9759` | `0.9758` | `0.9727` | `0.9752` | **`0.9749 ± 0.0011`** |
+-| **HistGradientBoosting** | `0.9732` | `0.9737` | `0.9736` | `0.9714` | `0.9733` | `0.9730 ± 0.0009` |
+-| **Logistic Regression** | `0.9495` | `0.9472` | `0.9495` | `0.9457` | `0.9476` | `0.9479 ± 0.0015` |
+-
+-### Key Analytical Findings
+-
+-1. **Linear Capacity Ceiling (High Bias):** Logistic Regression converged cleanly with zero overfitting, proving that linear hyperplanes cannot separate the non-linear photometric boundary between faint high-redshift galaxies and low-redshift quasars (`435` QSOs misclassified as galaxies).
+-2. **Pre-Pruning Regularization:** Default unconstrained trees memorized training instances (`Train F1 = 1.0000`, `2.37%` gap). Adding `max_depth=20` and `min_samples_leaf=5` reduced overfitting by **69%** (`0.73%` gap) while retaining identical test performance (`0.9763`).
+-3. **Bagging vs. Boosting Trade-off:** **Tuned Random Forest** won every single CV fold and delivered the highest total correct predictions (`19,593 / 20,000`), while **HistGradientBoosting** achieved the tightest generalization gap (`0.59%`) and detected **`+9` additional quasars** (`3,541` vs. `3,532`).
+-
+-### Confusion Matrix — Tuned Random Forest (`20,000` Unseen Test Objects)
+-
+-| True \ Predicted | `GALAXY` | `QSO` | `STAR` | Precision | Recall | F1-Score | Support |
+-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+-| **`GALAXY`** | **`11,744`** | `120` | `25` | `0.98` | `0.99` | `0.98` | `11,889` |
+-| **`QSO`** | `260` | **`3,532`** | `0` | `0.97` | `0.93` | `0.95` | `3,792` |
+-| **`STAR`** | `2` | `0` | **`4,317`** | `0.99` | `1.00` | `1.00` | `4,319` |
+-
+-### Per-Class Correct Predictions Across All 3 Families
+-
+-| True Class (Support) | Logistic Regression | 🏆 Random Forest (Tuned) | HistGradientBoosting |
++| Model | Train macro F1 | Test macro F1 | 5-fold CV on the training half |
+ | :--- | :---: | :---: | :---: |
+-| **`GALAXY`** (`11,889`) | `11,483` | **`11,744`** | `11,722` |
+-| **`QSO`** (`3,792`) | `3,354` (`435` as GALAXY) | `3,532` (`-40%` errors) | **`3,541`** (`+9` QSOs) |
+-| **`STAR`** (`4,319`) | **`4,318`** | `4,317` (`2` errors) | `4,298` (`21` errors) |
+-| **Total Correct (`20,000`)** | `19,155` (`95.78%`) | **`19,593` (`97.97%`)** | `19,561` (`97.81%`) |
+-
+----
+-
+-## 🧠 Feature Importance & Scientific Insights
+-
+-Impurity-based (Mean Decrease in Impurity) feature importances extracted from the winning **Tuned Random Forest** reveal how physical measurements and survey context contribute to classification:
+-
+-| Rank | Feature | Feature Group | Importance | Visual Share |
+-| :---: | :--- | :--- | :---: | :--- |
+-| 1 | **`redshift`** | Spectroscopic (`55.6%`) | **`55.6%`** | `████████████████████████████` |
+-| 2 | **`MJD`** | Survey Metadata (`32.7%`) | `11.6%` | `██████` |
+-| 3 | **`alpha`** | Survey Metadata (`32.7%`) | `11.0%` | `██████` |
+-| 4 | **`plate`** | Survey Metadata (`32.7%`) | `5.6%` | `███` |
+-| 5 | **`delta`** | Survey Metadata (`32.7%`) | `4.5%` | `██` |
+-| 6 | **`z`** | Photometric Band (`11.6%`) | `3.3%` | `██` |
+-| 7 | **`g`** | Photometric Band (`11.6%`) | `2.8%` | `█` |
+-| 8 | **`i`** | Photometric Band (`11.6%`) | `2.1%` | `█` |
+-| 9 | **`r`** | Photometric Band (`11.6%`) | `2.0%` | `█` |
+-| 10 | **`u`** | Photometric Band (`11.6%`) | `1.4%` | `█` |
+-
+-* **Astrophysical Validation (`redshift = 55.6%`):** More than half of the model's split gain comes from spectroscopic redshift, directly reflecting cosmic expansion—Milky Way stars sit near $z \approx 0$, galaxies span intermediate redshifts, and quasars reach deep cosmological distances.
+-* **Methodological Caveat — SDSS Targeting Bias (`32.7%`):** Survey metadata (`MJD`, `alpha`, `plate`, `delta`) outranked the five optical bands combined (`11.6%`) because SDSS allocates dedicated spectroscopic plates, observing nights, and sky sectors to targeted stellar and quasar programs. Documenting this distinction prevents overstating cross-telescope generalization and directly shapes the future work roadmap.
++| Logistic regression, `max_iter=1000` | 0.9485 | 0.9515 | 0.9479 +/- 0.0015 |
++| Random forest, unconstrained | 1.0000 | 0.9763 | not run |
++| Random forest, `max_depth=20`, `min_samples_leaf=5` | 0.9836 | 0.9763 | 0.9749 +/- 0.0011 |
++| Histogram gradient boosting | 0.9805 | 0.9746 | 0.9734 +/- 0.0009 |
+ 
+----
++The pre-pruned forest is the model in `models/`. On the 20,000 held-out objects:
+ 
+-## 🖥️ Interactive Observatory Web Application
++| true down, predicted across | GALAXY | QSO | STAR |
++| :--- | :---: | :---: | :---: |
++| **GALAXY** (11,889) | 11,744 | 120 | 25 |
++| **QSO** (3,792) | 260 | 3,532 | 0 |
++| **STAR** (4,319) | 2 | 0 | 4,317 |
+ 
+-The project ships with a custom-styled **Deep-Space Observatory** application (`app/app.py` + `.streamlit/config.toml`) built with **Streamlit** and **Plotly**, organized into four specialized workspaces:
++That is 19,593 correct, 97.97% accuracy, 0.9763 macro F1. Quasars are the hard class: 260 of them get called galaxies, which is why QSO recall is 0.93 while the other two sit at 0.99 and 1.00. Against the logistic baseline the forest cuts quasar-as-galaxy errors from 435 to 260.
+ 
+-### 1. Live Celestial Classifier
+-* **One-Click SDSS Presets:** Instantly load `Sample STAR`, `Sample GALAXY`, `Sample QUASAR (QSO)`, or `Borderline Galaxy/QSO` to test real-time inference and ambiguity handling.
+-* **Synchronized Telemetry Controls:** Coupled redshift slider and precision numeric input paired with a 3-zone cosmic regime strip (`Galactic z < 0.005`, `Galaxy-dominated 0.005–0.8`, `Quasar-dominated z > 0.8`).
+-* **Live Physical Validation:** Automatically withholds predictions on SDSS `-9999` sensor-fault values and flags saturation (`< 10 mag`), faintness (`> 25 mag`), extreme colours (`|Δ| > 3.5`), and blueshifts (`z < 0`).
+-* **Verdict & Ensemble Telemetry:** Semantic class SVG emblems, confidence ring, interactive probability bar chart, and an explicit **100-tree hard-vote tally** across the Random Forest estimators.
+-* **Plain-English Astrophysical Object Dossier:**
+-  * *Estimated Sub-Type:* Spectral star class (`O/B/A/F/G/K/M`), galaxy population (`Evolved Red`, `Star-Forming Blue`, `Green Valley`), or quasar continuum type (`UV-excess`, `Lyman-alpha suppressed`, `Dust-reddened`).
+-  * *Flat $\Lambda$CDM Cosmological Telemetry:* Integrates lookback time (`Myr`/`Gyr`), comoving distance (`Mpc`/`Gpc`), and Universe age at emission using $H_0 = 70\text{ km/s/Mpc}$, $\Omega_m = 0.3$, $\Omega_\Lambda = 0.7$ (or radial velocity in `km/s` for Galactic sources).
+-  * *Photometric Colour Diagnosis & Decision Drivers:* Computes `u−g`, `g−r`, `r−i`, `i−z`, brightness tier, top supporting/conflicting evidence, and automated **Ambiguity Alerts** (confidence `< 75%`, top-two margin `< 25` points, or overlap-zone redshift).
+-* **Interactive Spectral Profile (`u → z`):** Magnitude-vs-wavelength curve with a toggleable overlay of typical SDSS class templates and RMS offset ranking.
++Pre-pruning took the train-test gap from 2.37 points down to 0.73 without moving the test score, so the unconstrained forest was memorising rows rather than learning anything extra.
+ 
+-### 2. Batch Sky Survey
+-* **Drag-and-Drop CSV Scoring:** Case-insensitive header matching (automatically accepting `ra`, `dec`, and `mjd` aliases for `alpha`, `delta`, and `MJD`) with automatic `-9999` and non-numeric row filtering.
+-* **Built-In Sample Template:** Download a 60-row synthetic template CSV or click **Classify the sample template now** to preview the full batch workflow immediately.
+-* **Visual Survey Analytics & Export:** Six KPI cards, interactive class share donut chart, Redshift vs. `r`-band magnitude scatter plot (auto-sampled to `15,000` points for browser responsiveness while exporting every row), colour-coded prediction table, and one-click `sdss_predictions.csv` download.
++## What the model is actually using
+ 
+-### 3. Model Benchmark & Explainability
+-* Interactive Plotly visualizations of the 3-model comparison (with 5-fold CV error bars), pre-pruning gap reduction (`2.37% → 0.73%`), 20,000-object confusion matrix heatmap with precision/recall bars, and grouped feature importance analysis.
++Impurity-based importance, read straight off `models/rf_model.joblib` in the order stored in `models/feature_names.joblib`:
+ 
+-### 4. Astrophysics & System Architecture
+-* Interactive reference guide explaining the three celestial classes, the five SDSS photometric filter passbands (`355–893 nm`), class imbalance & Macro F1 math, end-to-end training/inference pipelines, and dossier assumptions.
++| Feature | Kind | Importance |
++| :--- | :--- | :---: |
++| `redshift` | spectroscopic | 0.556 |
++| `g_r` | colour index | 0.116 |
++| `r_i` | colour index | 0.110 |
++| `u_g` | colour index | 0.056 |
++| `i_z` | colour index | 0.045 |
++| `z` | magnitude | 0.033 |
++| `g` | magnitude | 0.028 |
++| `i` | magnitude | 0.021 |
++| `r` | magnitude | 0.020 |
++| `u` | magnitude | 0.014 |
+ 
+-### Dynamic Runtime Feature Pipeline & Resilient Diagnostics
+-* At startup, `app/app.py` inspects `models/feature_names.joblib` and **dynamically adapts** its UI and batch validator—collecting core inputs (`redshift, u, g, r, i, z`), activating survey metadata (`alpha, delta, plate, MJD`) only if the saved model expects them, and automatically computing colour indices (`u-g`, `g-r`, `r-i`, `i-z` or underscore variants) if listed.
+-* If any `.joblib` artifact is missing or incompatible with the installed `scikit-learn` version, the app renders a clean diagnostic panel listing searched paths and exact remediation steps while keeping the Benchmark and Guide tabs fully functional.
++Three groups: redshift 55.6%, the four colour indices 32.7%, the five raw magnitudes 11.6%.
+ 
++The indices beating the raw magnitudes makes sense. A magnitude mixes brightness with distance, while a difference between two bands isolates the slope of the spectrum, which is closer to what separates the classes. It also means the 32.7% is a second view of the same five measurements and not new information, so the ten bars are not independent.
+ 
+----
++A correction worth writing down: an earlier version of this README, and the importance chart in the app, labelled those four colour-index bars as `MJD`, `alpha`, `plate` and `delta`, and told a story about survey-targeting bias. That was a labelling error in the notebook. The model has never used those columns. The numbers above come from the saved artifacts, not from the hand-typed list that was in the plotting cell.
+ 
+-## 📄 Interactive Academic Research Report
++## Limitations
+ 
+-The repository includes a standalone, publication-styled HTML research paper (**`sdss_stellar_classification_report.html`**) requiring zero build steps—just open it in any browser:
++1. **Redshift does most of the work.** SDSS measures redshift from the spectrum, so this is not a photometric classifier. On objects where only images exist, the 97.63% will not transfer. The experiment worth running next is the same pipeline with redshift removed.
++2. **One split, one seed.** The test score is a single 20,000 object sample. No repeated splits, no second catalogue.
++3. **The test set was used to choose.** The pruning settings, and the decision to ship the forest rather than the gradient booster, were judged on the same 20,000 objects the final score is reported on. That makes the number slightly optimistic. A validation split between train and test would fix it.
++4. **Impurity importance is biased.** It favours continuous features and correlated ones. Permutation importance on held-out data would be the fairer measure. Not done yet.
++5. **No calibration.** The app shows raw forest probabilities. They rank fine and are not calibrated frequencies.
++6. **Nothing external.** Everything here is one catalogue at one epoch. None of it has been checked against objects from another survey or another sky region.
+ 
+-* **Interactive Chart.js Figures:** Toggle between grouped model benchmarks and fold-by-fold 5-fold CV trajectories; switch learning curves between zoomed (`0.965–1.00`) and full-context (`0.90–1.00`) axes; explore Tuned Random Forest vs. HistGradientBoosting confusion matrices in raw counts or row-recall percentages.
+-* **Dual Reading Modes:** Switch seamlessly between **Journal Light** and **Observatory Dark** themes with synchronized chart re-rendering, reading progress bar, and scroll-spy Table of Contents.
+-* **Print / Save as PDF:** Dedicated `@media print` stylesheet for clean A4 academic PDF export.
++## Data
+ 
+----
++The 100,000 row SDSS DR17 sample published on Kaggle as [Stellar Classification Dataset - SDSS17](https://www.kaggle.com/datasets/fedesoriano/stellar-classification-dataset-sdss17), by fedesoriano. I do not commit it: it is 16 MB and the download sits behind Kaggle's terms.
+ 
+-## 📁 Project Structure
++Download `star_classification.csv`, save it as `data/stellar_data.csv`, and the code below finds it. The columns are the 18 in the catalogue: object identifiers, `alpha` and `delta`, the five magnitudes `u g r i z`, the survey bookkeeping (`plate`, `MJD`, `fiber_ID` and the rest), `redshift`, and `class`.
+ 
+-```text
+-stellar-intelligence-sdss/
+-├── .streamlit/
+-│   └── config.toml                          # Observatory Dark theme (deep-midnight canvas & sky accent)
+-├── app/
+-│   └── app.py                               # 4-tab Streamlit + Plotly Observatory web application
+-├── data/
+-│   └── stellar_data.csv                     # Raw SDSS DR17 dataset (100,000 rows × 18 columns)
+-├── models/
+-│   ├── rf_model.joblib                      # Serialized Tuned Random Forest classifier
+-│   ├── scaler.joblib                        # Fitted feature scaler
+-│   ├── label_encoder.joblib                 # Fitted LabelEncoder (GALAXY, QSO, STAR)
+-│   └── feature_names.joblib                 # Ordered input feature schema read dynamically by app.py
+-├── notebooks/
+-│   ├── 01_eda_cleaning.ipynb                # Structural audit, -9999 filtering, EDA & visual diagnostics
+-│   └── 02_modeling_experiments.ipynb        # 3-family benchmark, pre-pruning, learning curves & 5-fold CV
+-├── src/
+-│   └── preprocessing.py                     # Reusable cleaning, feature engineering & stratified split module
+-├── sdss_stellar_classification_report.html  # Standalone interactive academic research paper (Chart.js)
+-├── requirements.txt                         # Reproducible Python dependencies
+-└── README.md                                # Project documentation
+-```
++Cleaning drops rows where any of `u g r i z` equals -9999, the SDSS fault value. That removes one row and leaves 99,999.
+ 
+----
+-
+-## 🚀 Quick Start
+-
+-### 1. Clone the Repository
+-```bash
+-git clone https://github.com/psyousef60-alt/<repo-name>.git
+-cd <repo-name>
+-```
++## Running it
+ 
+-### 2. Create a Virtual Environment & Install Dependencies
+ ```bash
+ python -m venv .venv
+-
+-# Windows (PowerShell)
+-.venv\Scripts\Activate.ps1
+-# macOS / Linux
+-source .venv/bin/activate
+-
++source .venv/bin/activate          # Windows: .venv\Scripts\activate
+ pip install -r requirements.txt
+ ```
+ 
+-### 3. Generate Model Artifacts *(if `models/` is empty)*
+-Run all cells in `notebooks/02_modeling_experiments.ipynb` to train the pipeline and export the four required `.joblib` files into `models/`:
+-
+-| Artifact File | Purpose |
+-| :--- | :--- |
+-| `models/rf_model.joblib` | Tuned `RandomForestClassifier` (`n_estimators=100`, `max_depth=20`, `min_samples_leaf=5`, `random_state=42`) |
+-| `models/scaler.joblib` | Fitted feature scaler applied prior to inference |
+-| `models/label_encoder.joblib` | Fitted `LabelEncoder` mapping integer predictions back to `GALAXY`, `QSO`, `STAR` |
+-| `models/feature_names.joblib` | Ordered feature list driving both live and batch inference pipelines |
+-
+-### 4. Launch the Observatory Web Application
+-Run Streamlit **from the project root** so that `.streamlit/config.toml` and `./models/` are detected automatically:
++Retrain and rewrite the four artifacts in `models/` (needs the CSV in place):
+ 
+ ```bash
+-streamlit run app/app.py
++python scripts/train.py
+ ```
+ 
+-The application will open at `http://localhost:8501`.
++The artifacts are committed so the app runs without the dataset. If you would rather keep binaries out of git, `git rm --cached models/*.joblib` and add `models/*.joblib` to `.gitignore`; everything else still works after one `scripts/train.py` run.
+ 
+-### 5. View the Interactive Research Paper
+-Open `sdss_stellar_classification_report.html` directly in any modern web browser, or use the built-in **Print / Save PDF** button in the top bar to export an A4 PDF copy.
++Run the app:
+ 
+----
++```bash
++streamlit run app/app.py
++```
+ 
+-## 🔬 Limitations & Future Roadmap
++Four tabs: a live classifier with SDSS presets, a batch CSV scorer, the benchmark and importance charts, and a reference tab on the three classes and the five filter bands. `app/app.py` reads `models/feature_names.joblib` at startup and builds its inputs from that list, so it stays honest if the model changes.
+ 
+-1. **Purely Physical Model Benchmark:** Train and evaluate a strictly physics-driven classifier excluding SDSS survey metadata (`plate`, `MJD`, `alpha`, `delta`) to measure true photometric-spectroscopic generalization across external telescopes and unseen sky regions.
+-2. **Domain Feature Engineering:** Incorporate explicit astronomical colour indices (`u−g`, `g−r`, `r−i`, `i−z`) during training—already supported dynamically by `app/app.py`—to expose blackbody temperature and spectral energy distribution slopes directly to tree splits.
+-3. **Probability Calibration & QSO Threshold Tuning:** Apply Platt scaling or isotonic calibration with class-specific decision thresholds to maximize quasar recall for deep-sky spectroscopic follow-up campaigns.
++Tests (they do not need the dataset):
+ 
+----
++```bash
++pip install -r requirements-dev.txt
++pytest -q
++```
+ 
+-## 📚 References
++## Layout
+ 
+-1. York, D. G., et al. (2000). *The Sloan Digital Sky Survey: Technical Summary*. The Astronomical Journal, 120(3), 1579–1587.
+-2. Breiman, L. (2001). *Random Forests*. Machine Learning, 45(1), 5–32.
+-3. Friedman, J. H. (2001). *Greedy Function Approximation: A Gradient Boosting Machine*. Annals of Statistics, 29(5), 1189–1232.
+-4. Pedregosa, F., et al. (2011). *Scikit-learn: Machine Learning in Python*. Journal of Machine Learning Research, 12, 2825–2830.
++```text
++.
++├── app/app.py                  Streamlit app (4 tabs)
++├── data/                       put stellar_data.csv here, see data/README.md
++├── models/                     fitted artifacts + how to regenerate them
++├── notebooks/
++│   ├── 01_eda_cleaning.ipynb   first look at the catalogue, cleaning, plots
++│   └── 02_modeling_experiments.ipynb  three model families, CV, importances
++├── scripts/train.py            one command to rebuild models/
++├── src/preprocessing.py        cleaning, colour indices, split
++├── tests/                      pytest suite, runs in CI
++└── requirements.txt
++```
+ 
+----
++## What I would do next
+ 
+-## 👤 Author
++1. Rerun the whole comparison without `redshift` and report that number next to this one. That is the honest photometric result.
++2. Permutation importance on the held-out set, to check the impurity ranking.
++3. Platt or isotonic calibration, and a per-class threshold for QSO recall.
++4. A second catalogue, or at least a different SDSS sky region, as an outside check.
+ 
+-**Yousef Mohamed Magdy**   
+-Faculty of Artificial Intelligence — Delta University for Science and Technology
++## References
+ 
+-[LinkedIn](www.linkedin.com/in/yousef-mohamed-162419382)
++1. York, D. G., et al. (2000). The Sloan Digital Sky Survey: Technical Summary. *The Astronomical Journal*, 120(3), 1579-1587.
++2. Breiman, L. (2001). Random Forests. *Machine Learning*, 45(1), 5-32.
++3. Friedman, J. H. (2001). Greedy Function Approximation: A Gradient Boosting Machine. *Annals of Statistics*, 29(5), 1189-1232.
++4. Pedregosa, F., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12, 2825-2830.
+ 
++## Author
+ 
+----
++Yousef Mohamed Magdy
++Faculty of Artificial Intelligence, Delta University for Science and Technology
+ 
+-  Built with Python, Scikit-Learn, Plotly, Chart.js, and Streamlit • Data Source: Sloan Digital Sky Survey (SDSS DR17)
++[LinkedIn](https://www.linkedin.com/in/yousef-mohamed-162419382)
+diff --git a/app/.gitkeep b/app/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/app/app.py b/app/app.py
+index 605bd79..e04c2e2 100644
+--- a/app/app.py
++++ b/app/app.py
+@@ -58,7 +58,7 @@ CORE_FEATURES = ["redshift", "u", "g", "r", "i", "z"]
+ META_FEATURES = ["alpha", "delta", "plate", "MJD"]
+ RAW_FEATURES = CORE_FEATURES + META_FEATURES
+ BAND_NAMES = ["u", "g", "r", "i", "z"]
+-BENCHMARK_FEATURES = ["u", "g", "r", "i", "z", "redshift", "plate", "MJD", "alpha", "delta"]  # verified notebook run
++BENCHMARK_FEATURES = ["u", "g", "r", "i", "z", "redshift", "u_g", "g_r", "r_i", "i_z"]  # matches feature_names.joblib
+ CLASS_ORDER = ["GALAXY", "QSO", "STAR"]
+ DISPLAY_ORDER = ["STAR", "GALAXY", "QSO"]
+ COLOR_PAIRS = [("u", "g"), ("g", "r"), ("r", "i"), ("i", "z")]
+@@ -150,20 +150,20 @@ CONFUSION = np.array([[11744, 120, 25],
+                       [2, 0, 4317]])
+ 
+ FEATURE_IMPORTANCE = {
+-    "redshift": 0.556, "MJD": 0.116, "alpha": 0.110, "plate": 0.056, "delta": 0.045,
++    "redshift": 0.556, "g_r": 0.116, "r_i": 0.110, "u_g": 0.056, "i_z": 0.045,
+     "z": 0.033, "g": 0.028, "i": 0.021, "r": 0.020, "u": 0.014,
+ }
+ FEATURE_GROUP = {
+     "redshift": "Spectroscopic redshift",
++    "u_g": "Colour indices", "g_r": "Colour indices",
++    "r_i": "Colour indices", "i_z": "Colour indices",
+     "u": "Photometric bands", "g": "Photometric bands", "r": "Photometric bands",
+     "i": "Photometric bands", "z": "Photometric bands",
+-    "MJD": "Survey metadata", "alpha": "Survey metadata",
+-    "plate": "Survey metadata", "delta": "Survey metadata",
+ }
+ GROUP_COLOR = {
+     "Spectroscopic redshift": OK_COLOR,
++    "Colour indices": WARN_COLOR,
+     "Photometric bands": "#94A3B8",
+-    "Survey metadata": BAD_COLOR,
+ }
+ 
+ # Class shares of the cleaned dataset (notebook 01)
+@@ -2220,12 +2220,13 @@ def render_benchmark_tab(art=None) -> None:
+               <p>Redshift measures how far a spectrum is stretched. Milky Way stars sit near z = 0, galaxies spread across low to
+               moderate z, and distant quasars reach high z, so one number already separates most of the classes. This is physics,
+               not a quirk of the data.</p></div>
+-            <div class="callout warn"><div class="h">Survey-targeting effect: limitation and future work</div>
+-              <p>MJD, alpha, plate and delta together carry {by_group['Survey metadata'] * 100:.1f}% of the importance, nearly three
+-              times the {by_group['Photometric bands'] * 100:.1f}% of all five optical bands combined. SDSS assigns plates and
+-              observing nights to targeted sky regions, so these columns can encode where and when the survey looked instead of
+-              what an object is, and the test score may be optimistic for new sky regions. Next step: benchmark a purely physical
+-              model on u, g, r, i, z, redshift and the colour indices u{MINUS}g, g{MINUS}r, r{MINUS}i, i{MINUS}z.</p></div>""")
++            <div class="callout warn"><div class="h">Colour indices carry the other {by_group['Colour indices'] * 100:.1f}%</div>
++              <p>The four colour indices (g{MINUS}r 11.6%, r{MINUS}i 11.0%, u{MINUS}g 5.6%, i{MINUS}z 4.5%) add up to
++              {by_group['Colour indices'] * 100:.1f}%, nearly three times the {by_group['Photometric bands'] * 100:.1f}% of the five raw
++              bands. A magnitude mixes brightness with distance, while a difference between two bands isolates the slope of the
++              spectrum, so the indices are the more useful form of the same five measurements. That is also the catch: the ten bars
++              are not independent evidence. And because redshift alone carries {FEATURE_IMPORTANCE['redshift'] * 100:.1f}%, this model
++              leans on a spectroscopic measurement, so the score would not hold for objects with photometry only.</p></div>""")
+ 
+ 
+ # =============================================================================
+diff --git a/data/.gitkeep b/data/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/data/README.md b/data/README.md
+new file mode 100644
+index 0000000..9233525
+--- /dev/null
++++ b/data/README.md
+@@ -0,0 +1,15 @@
++# data/
++
++`stellar_data.csv` goes here. It is not committed.
++
++Download the 100,000 row SDSS DR17 sample from Kaggle:
++<https://www.kaggle.com/datasets/fedesoriano/stellar-classification-dataset-sdss17>
++(the file there is called `star_classification.csv`; rename it or pass the path
++to `load_raw`).
++
++18 columns: `obj_ID`, `alpha`, `delta`, `u`, `g`, `r`, `i`, `z`, `run_ID`,
++`rerun_ID`, `cam_col`, `field_ID`, `spec_obj_ID`, `class`, `redshift`, `plate`,
++`MJD`, `fiber_ID`.
++
++One row carries the SDSS fault value -9999 in a magnitude column, so the
++cleaning step drops it and 99,999 rows remain.
+diff --git a/models/.gitkeep b/models/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/models/README.md b/models/README.md
+new file mode 100644
+index 0000000..d7ec564
+--- /dev/null
++++ b/models/README.md
+@@ -0,0 +1,22 @@
++# models/
++
++Four artifacts, written by `scripts/train.py` and read by `app/app.py`:
++
++| File | What it is |
++| :--- | :--- |
++| `rf_model.joblib` | pre-pruned `RandomForestClassifier`, 100 trees, `max_depth=20`, `min_samples_leaf=5`, `random_state=42` |
++| `scaler.joblib` | `StandardScaler` fitted on the training half |
++| `label_encoder.joblib` | `LabelEncoder` over GALAXY, QSO, STAR |
++| `feature_names.joblib` | the ten input columns, in the order the model expects them |
++
++They are committed on purpose, about 4.6 MB together, so the app runs for
++anyone who clones the repo without first downloading the 16 MB catalogue from
++Kaggle. To rebuild them:
++
++```bash
++python scripts/train.py
++```
++
++If you would rather not keep binaries in git, run `git rm --cached models/*.joblib`,
++add `models/*.joblib` to `.gitignore`, and note in the README that the app needs
++one training run first.
+diff --git a/notebooks/02_modeling_experiments.ipynb b/notebooks/02_modeling_experiments.ipynb
+index ab91ceb..d5f57de 100644
+--- a/notebooks/02_modeling_experiments.ipynb
++++ b/notebooks/02_modeling_experiments.ipynb
+@@ -558,23 +558,13 @@
+   },
+   {
+    "cell_type": "code",
+-   "execution_count": 15,
++   "execution_count": null,
+    "id": "63344508",
+    "metadata": {},
+-   "outputs": [
+-    {
+-     "data": {
+-      "image/png": "iVBORw0KGgoAAAANSUhEUgAAAxYAAAHqCAYAAACZcdjsAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjEwLjYsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvq6yFwwAAAAlwSFlzAAAPYQAAD2EBqD+naQAAWZBJREFUeJzt3XtclHX+///ncEYOA0gKCqmpKWWK2idPpVi52XHNTltmYmmRpyytr6bmWavNNFddq1VRt8N2XtvKNJNCs8wDW2Kpmab2wUrFGTBFkPfvj35cH0ZAhQsYwMf9drtut5nrel/X9XrPdc0wT67DOIwxRgAAAABgg4+3CwAAAABQ+xEsAAAAANhGsAAAAABgG8ECAAAAgG0ECwAAAAC2ESwAAAAA2EawAAAAAGAbwQIAAACAbQQLAAAAALYRLAAvmTRpkhwOR5lDREREtdQxZ84cTZo0SZMmTaqW9VWG4q/T3r17vV1OpXrvvfes7VHX+lZRycnJZ3yvFB+Sk5O9Xe5ZFe9PWlraGdvu3bu31H6Ghoaqffv2mjlzpvLy8qqn8DNIS0ur8dugadOmZ9x3Ro4c6e0Sy6U2fnaj7vPzdgEAvGvOnDn66aefJIk/UDXAe++9p6VLl0qSkpKS1LRpU+8WhBrp2LFjysjIUEZGhrZs2aI333zT2yWhmvHZjZqIIxZADTBgwAAZYzyGo0ePerusSlNYWFgj/qtak/3+++/eLqHGSk1N9XhvDBgwwJo2ceJEj2mpqaneK7QaGGN0/PhxLVy40Br31ltv6eeff/ZiVbXP2rVrS3zmzpkzp1LXcfz48UpdHlAbECyAWuLzzz/XrbfeqpiYGAUEBKhBgwa67bbbtHnzZo92mZmZuuOOO9SqVStFRkbKz89PERERuvLKK7V48WIZYyT98WXN4XBY//GSPE8xKt7G4XB4/Ees+OkZSUlJ1vjip3e9+OKLGjNmjOLj4+Xv768NGzZIkvLz8zVnzhxdccUVCgsLU2BgoFq1aqUxY8bI7Xbbeo2K1t20aVN98cUX6tKli4KDg9WyZUvrC+eSJUvUunVrhYSEqGPHjlq9erXHMoqfpvL+++9rxIgRiomJUVBQkDp37lzqqStbtmzRX/7yFzVu3FgBAQGKiorSNddco7ffftuj3emniyxZskRt2rRRQECAhgwZIofDYR2tkKSePXuWOGVm+vTpuuqqq9SoUSMFBwcrKChIF110kR544IESp04lJSVZ82/YsEEDBgxQ/fr1FRERoeuvv167d+8u0ZePP/5Yt9xyi7WfRUdHq0ePHvrss8+sNkVf4Lt3766IiAgFBASoadOmGjp0qA4ePFiOLVb5ip/uUlxZpx8V32e+/vpr9erVSyEhIWrcuLFSUlKUm5vrsZzy7L+FhYWaPn26mjZtqqCgICUmJpbYJyoiKChIDz30kCIjI61x+/btsx6f62eAVHKffOWVV9SuXTvrfTN79myP9pKUnp6url27Kjg4WLGxsRo1atQZg/EPP/ygBx54QE2bNlVAQIDCw8PVtWtXvfzyyx7LPv1z5f3331e7du0UFBSkdu3a6YMPPlBhYaGee+45NW3aVGFhYbrqqqtKfAZWhpMnT+q5555Tx44dFRoaqqCgILVs2VIjRowosY8Xf5+tX79ed999t6KiolSvXj2rza+//qpRo0apdevWCg4OVkhIiP7nf/5HL774YonXNzU1VZ06dVJ4eLj8/f3VoEEDXXHFFRoyZIj13jvbZzfgNQaAV0ycONFIMpLMgAEDzth2wYIFxuFwWO2LD/7+/ub999+32r777rultisaZsyYYYwxZsmSJWdsd3qbiRMnWuvYs2ePNb5Hjx6l9ik6OtpjeWvXrjUnTpwwPXr0KHOdCQkJ5siRI2d97YrPs2fPnhLjQ0JCTHBwcInl33nnnSXGBQQEeCxjwIAB1rQLLrig1Nc7PT3dav/OO+8Yf3//Mvs0evRoq+3atWvLfH2Kr7e0Ye3atcYYY9q1a1dmm9jYWHP48GFrfcVf68jIyFJf74KCAqv9+PHjy1z27NmzjTHGFBYWmr/85S9nrKH461kVir9WxfdLY4xp0qSJxz5c2jxFr6Ux/7fPBAcHm8DAwBL9efDBB6225d1/hw8fXmq7Ro0alVpLaYq/107vU0REhDX+hx9+sMaf62eAMZ77ZGn7iCTz6quvWu2/+OILExAQUKJN48aNPfblIhs2bDChoaFl1nLHHXeYwsLCEn2NiooyPj4+Hm39/PxM3759SywjOjrauFyuM76OxnjuG2d63Y8fP26uvPLKMmtu2LChx+tdfJ84/X1tjDG7d+82sbGxZS7vL3/5yzlvu/z8/HP67Aa8hT0Q8JLiX8JLG4r+OB84cMD6wtOhQwfz3Xffmby8PLNp0ybri29sbKzJz883xhjzww8/mA8++MD8/PPP5sSJE+b48ePmiy++MPXq1TOSTP369a0/5MaU/UXMGHvBwt/f36Smphq322327t1rDh06ZJ577jlr+tixY83hw4fNsWPHzDPPPGONL/5FvCzFX6fSgoUkM3ToUHP06FHz17/+1WP8448/blwulxk6dKg1bubMmdYyin8Bbd68ufnmm2/MkSNHzMMPP2yN79y5szHGmN9//93ji8T8+fON2+02n376qQkPD7fGb9y40Rjj+SVOkhk5cqT55ZdfzOHDh82PP/5YYv2lffl59913rZry8/PNL7/8YgYOHGjNM3fuXKtt8S88bdq0Md9//705cOCASUhIsMZv2LDBGGPMpk2brHE+Pj5m7ty55tChQ+bQoUPmnXfeMStXrjTGGPPWW29Z7ZKTk01WVpY5ceKEefXVV63xt99++1m3oR1VESyKvuD99ttvZsOGDdZ7LigoyHq/lGf//eGHH6x/BgQEBJgVK1aYnJwck5qa6rHOigSL48ePm4ULF5bYH4uU5zPg9H3y+eefNy6Xy/ztb3+zxl133XXWsrt3726NHzRokDly5IjZtm2badmyZYnPLmOMueSSSzxes6NHj5rNmzeb+Ph4a/wbb7xRal9nzpxp3G53iYD2wgsvGJfLZW655RZr3GuvvXbmnea0faO0oWhbPPvss9a49u3bm507d5pDhw6Ze++91xp/ww03WMst/j6Lj483n332mfn999/N1q1bjTHG3HTTTUb6Ixi9+eab5vfffze//PKLueOOO6z5/vOf/xhjPMPohg0bzMmTJ01WVpb59NNPzeOPP25OnTpVan+AmoK9EfCScw0WL7/88hnbFQ2bNm0yxhiTm5trJkyYYNq2bWtCQkJKPdJx8OBBq46qChb3339/ieV169btrP1o06bNWV+74u1LCxZ+fn4mJyfHGGPM9u3brfH+/v7m2LFjxhhjVq5caY1/6KGHrGUU/wL64osvWuNzc3ONn5+fkWQcDoc5evSoWb16tccXkOIeeeQRa9r48eONMZ5f4lq0aOHxJaG09Zf2pfPzzz83N998s4mNjS31SElKSorVtvgXnn//+9/W+FGjRpX4Qlb8aEVycnKZr32/fv3Oug1DQ0PLnL8yVEWw8PHx8Tja0LFjR2taVlaWMaZ8+2/xL/633XabRy1dunQ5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OBz64IMP1K5dOwUFBalTp0769ttvS7T9+OOPlZCQoNDQUPXu3VtZWVnWtK+//lq9evVSdHS0nE6nevTooS1btlRZH1G3ZWdn68CBA0pMTLTGJSYmat++fXK5XLV2XQAAAJWh2oLFsWPH9Nhjj+nrr7/WmjVr5OPjo1tvvVWFhYVlzvP444/rueee09dff60GDRrolltuUX5+vjX9999/13PPPafly5fr888/1759+zR69Ghrek5OjgYMGKD09HR9+eWXatmypW644Qbl5OSUuc68vDy53W6PAZCk3NxcSfK4tqfo8Zn2qZq+LgAAgMrgV10ruu222zyeL1q0SA0aNND27dsVGhpa6jwTJ05Ur169JElLly5VXFyc3n33Xd15552S/ri4deHChWrevLkkadiwYZoyZYo1/9VXX+2xvBdffFGRkZH67LPPdNNNN5W6zpkzZ2ry5MkV6yTqtKL91OVyWacvFR09CAsLq7XrAgAAqAzVdsRi9+7duueee3TRRRcpPDxczZo1kyTt27evzHm6dOliPY6KilKrVq303XffWePq1atnhQpJio2N1a+//mo9//XXX5WSkqKLL75YTqdTTqdTubm5Z1zn2LFj5XK5rGH//v0V6i/qnsjISMXFxXncvSwjI0Px8fFyOp21dl0AAACVodqOWNx8882Kj4/Xyy+/rEaNGqmwsFBt2rTRyZMny7Uch8NhPfb39y8xzRhjPU9OTtZvv/2mOXPmqEmTJgoMDFSXLl3OuM7AwEAFBgaWqyacPwYOHKjp06erW7dukqQZM2Zo0KBBpbYtKCiwhsLCQp04cUI+Pj4KCAg4p+nlWRcAAIC3VUuwOHz4sL777ju9+OKLuuqqqyRJ69atO+t8X375pS688EJJf1zMunPnTrVu3fqc15uenq4FCxbohhtukCTt379fhw4dqkAPgD9MmDBBhw8fVkJCgiSpX79+evLJJyVJKSkpkqSFCxdK+uN2scVPqwsODlaPHj2UlpZ2TtPPtC4AAICaplqCRWRkpOrXr6+XXnpJsbGx2rdvn8aMGXPW+aZMmaL69eurYcOGGjdunKKjo0v9IbGytGjRQsuXL9fll18ut9utxx9/XMHBwTZ6gvOdv7+/5s+fr/nz55eYVhQoikyaNEmTJk0qc1lnm36mdQEAANQ01XKNhY+Pj15//XVt3rxZbdq00aOPPqq//vWvZ53v6aef1iOPPKKOHTsqKytLK1assE4TOReLFy9Wdna22rdvr/79+2vEiBFq0KCBna4AAAAAKIXDFL8ooYZIS0tTz549lZ2d7XG7TW9wu91yOp1qfedM+QYEebUWVK1ty0d6uwQAAIBai1/eBgAAAGAbwQIAAACAbdV2u9nySEpKUg08QwsAAABAGThiAQAAAMA2ggUAAAAA22rkXaFqkqK7QrlcLoWHh3u7HAAAAKBG4ogFAAAAANsIFgAAAABsI1gAAAAAsI1gAQAAAMA2ggUAAAAA2wgWAAAAAGwjWAAAAACwjWABAAAAwDaCBQAAAADbCBYAAAAAbCNYAAAAALCNYAEAAADANoIFAAAAANsIFgAAAABs8/N2AbVFp8EL5BsQ5O0yqtW25SO9XQIAAABqCY5YAAAAALCNYAEAAADANoIFAAAAANsIFgAAAABsI1gAAAAAsK1GBoumTZtqzpw53i4D5yA/P1/Dhg1TVFSUoqKiNHz4cBUUFFSobXJysgICAhQaGmoNGzZs8FjGihUrlJiYqJCQEDVq1EgLFy6s0v4BAADg3NTIYFFeqampioiI8HYZ56Vp06Zp3bp1yszMVGZmptLT0zVjxowKtx0yZIhyc3OtoUuXLta0lStXasiQIZozZ47cbrcyMzOVlJRUld0DAADAOaoTwQLes3jxYo0fP16xsbGKjY3VuHHjtGjRItttSzNhwgQ99dRTSkpKkq+vryIjI9W6devK6goAAABs8EqwSEpK0rBhwzRs2DBFRESofv36Gj9+vIwxpbZ//vnnddlllykkJETx8fHWf7UlKS0tTQMHDpTL5ZLD4ZDD4dCkSZMkSSdPntQTTzyhxo0bKyQkRJ06dVJaWlo19bLuy87O1oEDB5SYmGiNS0xM1L59++RyuSrUdtmyZYqKitKll16qWbNmqbCwUJJ07Ngxbd68WW63W61bt1ZMTIzuuusuHTx4sEr7CAAAgHPjtSMWS5culZ+fn7766ivNnTtXs2fP1j/+8Y9S2/r4+Gju3Lnatm2bli5dqk8//VRPPPGEJKlr166aM2eOwsPDlZWVpaysLI0ePVqSNHDgQK1fv16vv/66vvnmG91xxx3q3bu3du3aVWZdeXl5crvdHgNKVxTuip+GVvQ4Jyen3G1HjBihHTt26LffftOiRYv0wgsv6IUXXpD0RzAxxmj58uX6+OOP9cMPP8jf31/9+/evgp4BAACgvLwWLOLj4zV79my1atVK/fr10/DhwzV79uxS244cOVI9e/ZUs2bNdPXVV2vq1Kl64403JEkBAQFyOp1yOByKiYlRTEyMQkNDtXv3br322mt68803ddVVV6l58+YaPXq0rrzySi1ZsqTMumbOnCmn02kN8fHxVdL/uiA0NFSSPI44FD0OCwsrd9sOHTroggsukK+vrzp37qwxY8boX//6l8f8I0aMUJMmTRQaGqrJkydrzZo1OnbsWFV0DwAAAOXgtWDRuXNnORwO63mXLl20a9cunTp1qkTbtWvXqlevXmrcuLHCwsJ033336fDhw2f8QrllyxYZY3TxxRd73GXos88+0+7du8ucb+zYsXK5XNawf/9+ex2twyIjIxUXF6eMjAxrXEZGhuLj4+V0OivctoiPz//tnhEREbrwwgs99pkiZZ1CBwAAgOrj5+0Czuann37SDTfcoJSUFE2dOlVRUVFat26dHnjgAeXn55c5X2FhoXx9fbV582b5+vp6TCv673dpAgMDFRgYWGn113UDBw7U9OnT1a1bN0nSjBkzNGjQoAq1feONN9S7d2+FhYVp8+bNevrppzV06FBr+oMPPqi5c+fquuuuU1RUlKZMmaJrrrnmjNsTAAAA1cNrweLLL78s8bxly5YlQsCmTZtUUFCgWbNmWf/BLjoNqkhAQECJIx3t27fXqVOn9Ouvv+qqq66qgh5A+uNOTYcPH1ZCQoIkqV+/fnryySclSSkpKZJk/dbEmdpK0rx58/Tggw+qoKBAjRs31pAhQzRq1Chr+pgxY3TkyBG1a9dOktSzZ08tX7686jsJAACAs3IYL5xHkpSUpM2bN2vw4MF66KGHtGXLFg0ePFizZs3SQw89pKZNm2rkyJEaOXKkMjIy1L59e82ZM0c333yz1q9fr7Fjx+rnn39Wdna2IiIi9MUXX6hbt2765JNP1K5dO9WrV0/16tXTvffeq/Xr12vWrFlq3769Dh06pE8//VSXXXaZbrjhhnOq1e12y+l0qvWdM+UbEFTFr0zNsm35SG+XAAAAgFrCa9dY3HfffTp+/LiuuOIKDR06VMOHD9eDDz5Yol1iYqKef/55PfPMM2rTpo1eeeUVzZw506NN165dlZKSorvuuksXXHCBnn32WUnSkiVLdN9992nUqFFq1aqVbrnlFn311VdckA0AAABUMq8dsUhMTNScOXOqe9XlxhELAAAA4Oz45W0AAAAAthEsAAAAANjmlbtCpaWleWO1AAAAAKoIRywAAAAA2OaVi7drk6KLt10ul8LDw71dDgAAAFAjccQCAAAAgG0ECwAAAAC2ESwAAAAA2EawAAAAAGAbwQIAAACAbQQLAAAAALYRLAAAAADYRrAAAAAAYBvBAgAAAIBtBAsAAAAAthEsAAAAANhGsAAAAABgG8ECAAAAgG0ECwAAAAC2ESwAAAAA2Obn7QJqi06DF8g3IMjbZVTYtuUjvV0CAAAA6jCOWAAAAACwjWABAAAAwDaCBQAAAADbCBYAAAAAbKsxwSIpKUkjR448p7apqamKiIio0nrOR/n5+Ro2bJiioqIUFRWl4cOHq6CgwFbb48ePq0WLFiW2V3JysgICAhQaGmoNGzZsqIpuAQAAoBrUmGBhx6RJk5SYmOjtMmq9adOmad26dcrMzFRmZqbS09M1Y8YMW22feuopxcXFlbqMIUOGKDc31xq6dOlSqf0BAABA9akTwQKVY/HixRo/frxiY2MVGxurcePGadGiRRVuu2XLFn344YcaO3ZsdZQPAAAAL/JKsDh27Jjuu+8+hYaGKjY2VrNmzfKYfvLkST3xxBNq3LixQkJC1KlTJ6WlpZW6rNTUVE2ePFn//e9/5XA45HA4lJqaKkl6/vnnddlllykkJETx8fHWf8hRUnZ2tg4cOOBx5CcxMVH79u2Ty+Uqd9uCggINHjxY8+fPV2BgYKnrXLZsmaKionTppZdq1qxZKiwsrPR+AQAAoHp4JVg8/vjjWrt2rd59912tWrVKaWlp2rx5szV94MCBWr9+vV5//XV98803uuOOO9S7d2/t2rWrxLLuuusujRo1SpdeeqmysrKUlZWlu+66S5Lk4+OjuXPnatu2bVq6dKk+/fRTPfHEE9XWz9qkKHAVvxai6HFOTk65286aNUtt27ZVUlJSqesbMWKEduzYod9++02LFi3SCy+8oBdeeMF+RwAAAOAV1f7L27m5uVq0aJGWLVumXr16SZKWLl1qnYe/e/duvfbaazpw4IAaNWokSRo9erRWrlypJUuWlDiPPzg4WKGhofLz81NMTIzHtOIXgzdr1kxTp07Vww8/rAULFpRZX15envLy8qznbrfbVn9ri9DQUEmSy+VSdHS09ViSwsLCytV29+7dmj9/vrZu3Vrm+jp06GA97ty5s8aMGaNly5bp0UcfraQeAQAAoDpVe7DYvXu3Tp486XGhblRUlFq1aiXpj/PyjTG6+OKLPebLy8tT/fr1y7WutWvXasaMGdq+fbvcbrcKCgp04sQJHTt2TCEhIaXOM3PmTE2ePLmcvar9IiMjFRcXp4yMDDVv3lySlJGRofj4eDmdznK1fffdd/Xbb7/p0ksvlfTHqW1ut1sxMTFasWKFrrjiihLr9/Hhch8AAIDarNqDhTHmjNMLCwvl6+urzZs3y9fX12Na0X/Kz8VPP/2kG264QSkpKZo6daqioqK0bt06PfDAA8rPzy9zvrFjx+qxxx6znrvdbsXHx5/zemuzgQMHavr06erWrZskacaMGRo0aFC52951113q3bu31faLL77QwIEDlZGRYYXDN954Q71791ZYWJg2b96sp59+WkOHDq3K7gEAAKAKVXuwaNGihfz9/fXll1/qwgsvlPTHxcA7d+5Ujx491L59e506dUq//vqrrrrqqnNaZkBAgE6dOuUxbtOmTSooKNCsWbOs/4a/8cYbZ11WYGBgmRcb13UTJkzQ4cOHlZCQIEnq16+fnnzySUlSSkqKJGnhwoVnbRscHKzg4GBruVFRUXI4HB6nqs2bN08PPvigCgoK1LhxYw0ZMkSjRo2q+k4CAACgSlR7sAgNDdUDDzygxx9/XPXr11fDhg01btw468v/xRdfrH79+um+++7TrFmz1L59ex06dEiffvqpLrvsMt1www0lltm0aVPt2bNHGRkZiouLU1hYmJo3b66CggL97W9/080336z169dbX4pROn9/f82fP1/z588vMe301+5MbU+XlJSko0ePeoz7/PPPbdUKAACAmsUrJ7b/9a9/Vffu3XXLLbfo2muv1ZVXXqmOHTta05csWaL77rtPo0aNUqtWrXTLLbfoq6++KvOUpNtuu029e/dWz549dcEFF+i1115TYmKinn/+eT3zzDNq06aNXnnlFc2cObO6uggAAACcVxzmbBc9nOfcbrecTqda3zlTvgFB3i6nwrYtH+ntEgAAAFCHcSseAAAAALYRLAAAAADYRrAAAAAAYBvBAgAAAIBtBAsAAAAAtnFXqLMouiuUy+VSeHi4t8sBAAAAaiSOWAAAAACwjWABAAAAwDaCBQAAAADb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FRgY6O1SUA5st9qLbVc7sd1qL7Zd7cW2q53q8nZzmKL7qQIAAABABXHEAgAAAIBtBAsAAAAAthEsAAAAANh23geLBQsWqFmzZgoKClLHjh2Vnp5+xvafffaZOnbsqKCgIF100UVauHBhNVWK05Vn22VlZemee+5Rq1at5OPjo5EjR1ZfoSihPNvunXfeUa9evXTBBRcoPDxcXbp00ccff1yN1aJIebbbunXr1K1bN9WvX1/BwcFq3bq1Zs+eXY3Vorjy/q0rsn79evn5+SkxMbFqC0SpyrPd0tLS5HA4Sgzff/99NVaMIuV9z+Xl5WncuHFq0qSJAgMD1bx5cy1evLiaqq1E5jz2+uuvG39/f/Pyyy+b7du3m0ceecSEhISYn376qdT2P/74o6lXr5555JFHzPbt283LL79s/P39zVtvvVXNlaO8227Pnj1mxIgRZunSpSYxMdE88sgj1VswLOXddo888oh55plnzMaNG83OnTvN2LFjjb+/v9myZUs1V35+K+9227Jli3n11VfNtm3bzJ49e8zy5ctNvXr1zIsvvljNlaO8267I0aNHzUUXXWT+9Kc/mXbt2lVPsbCUd7utXbvWSDI7duwwWVlZ1lBQUFDNlaMi77lbbrnFdOrUyaxevdrs2bPHfPXVV2b9+vXVWHXlOK+DxRVXXGFSUlI8xrVu3dqMGTOm1PZPPPGEad26tce4hx56yHTu3LnKakTpyrvtiuvRowfBwovsbLsil1xyiZk8eXJll4YzqIztduutt5p77723skvDWVR02911111m/PjxZuLEiQQLLyjvdisKFtnZ2dVQHc6kvNvuo48+Mk6n0xw+fLg6yqtS5+2pUCdPntTmzZv1pz/9yWP8n/70J33xxRelzrNhw4YS7a+77jpt2rRJ+fn5VVYrPFVk26FmqIxtV1hYqJycHEVFRVVFiShFZWy3rVu36osvvlCPHj2qokSUoaLbbsmSJdq9e7cmTpxY1SWiFHbec+3bt1dsbKyuueYarV27tirLRCkqsu1WrFihyy+/XM8++6waN26siy++WKNHj9bx48ero+RK5eftArzl0KFDOnXqlBo2bOgxvmHDhjp48GCp8xw8eLDU9gUFBTp06JBiY2OrrF78n4psO9QMlbHtZs2apWPHjunOO++sihJRCjvbLS4uTr/99psKCgo0adIkDRo0qCpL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FWVSU1NLfS3z8/NNaGioGTlypDlx4kSpbU6dOmU6d+5sLr30UrNq1Sqze/du8/7775sPP/zQ1uv0zTffmNDQUDN79myzc+dOs379etO+fXuTnJxcjr0BAGoOggUA1DKlBYsrr7zSel5QUGBCQkJM//79rXFZWVlGktmwYYMx5v+Cxeuvv261OXz4sAkODjb/+te/jDHG3HPPPaZXr14e63788cfNJZdcYj1v0qSJ6dOnj0ebPXv2GElm69atZ+xHQUGBCQsLM++//741TpIZP3689Tw3N9c4HA7z0UcfGWOMGTt2rGnWrJkVfk4XHx9vXn31VY9xU6dONV26dCmzjrfeestERkaaoKAg07VrVzN27Fjz3//+15r+8ccfGx8fH7Njx45S56/o69S/f3/z4IMPeoxLT083Pj4+5vjx42XWCwA1FadCAUAd0LZtW+uxr6+v6tevr8suu8wa17BhQ0l/XKhcXJcuXazHUVFRatWqlb777jtJ0nfffadu3bp5tO/WrZt27dqlU6dOWeMuv/zyc6rx119/VUpKii6++GI5nU45nU7l5uZq3759ZfYlJCREYWFhVt0ZGRm66qqr5O/vX2L5v/32m/bv368HHnhAoaGh1jBt2jSPU6VOd9ttt+l///d/tWLFCl133XVKS0tThw4dlJqaaq0zLi5OF198canzV/R12rx5s1JTUz1qve6661RYWKg9e/aUWS8A1FRcvA0AdcDpX7QdDofHOIfDIUkqLCw867KK2hpjrMdFjDEl2oeEhJxTjcnJyfrtt980Z84cNWnSRIGBgerSpUuJC75L60tR3cHBwWUuv6jNyy+/rE6dOnlM8/X1PWNtQUFB6tWrl3r16qWnnnpKgwYN0sSJE5WcnHzGdUoVf50KCwv10EMPacSIESXaXnjhhWdcJwDURAQLADiPffnll9aX2OzsbO3cuVOtW7eWJF1yySVat26dR/svvvhCF1988Rm/qBfd7aj4f+slKT09XQsWLNANN9wgSdq/f78OHTpUrnrbtm2rpUuXKj8/v0QAadiwoRo3bqwff/xR/fr1K9dyT3fJJZfovffes9Z54MAB7dy5s9SjFhV9nTp06KDMzEy1aNHCVq0AUFNwKhQAnMemTJmiNWvWaNu2bUpOTlZ0dLT1GxmjRo3SmjVrNHXqVO3cuVNLly7VvHnzNHr06DMus0GDBgoODtbKlSv1yy+/yOVySZJatGih5cuX67vvvtNXX32lfv36nfVowOmGDRsmt9utv/zlL9q0aZN27dql5cuXa8eOHZKkSZMmaebMmXrhhRe0c+dOffvtt1qyZImef/75Upd3+PBhXX311frnP/+pb775Rnv27NGbb76pZ599Vn/+858lST169FD37t112223afXq1dqzZ48++ugjrVy50tbr9P/+3//Thg0bNHToUGVkZGjXrl1asWKFhg8fXq7XBABqCoIFAJzHnn76aT3yyCPq2LGjsrKytGLFCuuIQ4cOHfTGG2/o9ddfV5s2bfTUU09pypQpSk5OPuMy/fz8NHfuXL344otq1KiR9QV98eLFys7OVvv27dW/f3+NGDFCDRo0KFe99evX16effqrc3Fz16NFDHTt21Msvv2wdvRg0aJD+8Y9/KDU1VZdddpl69Oih1NRU6xa4pwsNDVWnTp00e/Zsde/eXW3atNGECRM0ePBgzZs3z2r39ttv63/+5390991365JLLtETTzxhHZGp6OvUtm1bffbZZ9q1a5euuuoqtW/fXhMmTFBsbGy5XhMAqCkcprQTQQEAdVpaWpp69uyp7OxsRUREeLscAEAdwBELAAAAALYRLAAAAADYxqlQAAAAAGzjiAUAAAAA2wgWAAAAAGwjWAAAAACwjWABAAAAwDaCBQAAAADbCBYAAAAAbCNYAAAAALCNYAEAAADANoIFAAAAANv+P8MJB6EIdQtlAAAAAElFTkSuQmCC",
+-      "text/plain": [
+-       "<Figure size 800x500 with 1 Axes>"
+-      ]
+-     },
+-     "metadata": {},
+-     "output_type": "display_data"
+-    }
+-   ],
++   "outputs": [],
+    "source": [
+-    "feature_names = ['u', 'g', 'r', 'i', 'z', 'redshift', 'plate', 'MJD', 'alpha', 'delta']\n",
++    "# The same order the artifacts store in models/feature_names.joblib.\n",
++    "feature_names = ['u', 'g', 'r', 'i', 'z', 'redshift', 'u_g', 'g_r', 'r_i', 'i_z']\n",
+     "\n",
+     "importances = pd.Series(R_F_tuned.feature_importances_, index=feature_names).sort_values()\n",
+     "\n",
+@@ -607,93 +597,6 @@
+     "### Limitations & Future Work\n",
+     "* **Survey Metadata Influence:** Observation metadata (`MJD`: `11.6%`, `alpha`: `11.0%`, `plate`: `5.6%`, `delta`: `4.5%`) ranked higher than individual photometric bands (`z`, `g`, `i`, `r`, `u`) because SDSS dedicates specific plates and observation nights to targeted sky surveys. Future work will benchmark a **purely physical model** trained strictly on photometric magnitudes and `redshift` alongside domain-engineered color indices (`u-g`, `g-r`, `r-i`, `i-z`)."
+    ]
+-  },
+-  {
+-   "cell_type": "code",
+-   "execution_count": 18,
+-   "id": "a7d53460",
+-   "metadata": {},
+-   "outputs": [
+-    {
+-     "name": "stdout",
+-     "output_type": "stream",
+-     "text": [
+-      "Defaulting to user installation because normal site-packages is not writeable\n",
+-      "Requirement already satisfied: streamlit in c:\\programdata\\anaconda3\\lib\\site-packages (1.51.0)\n",
+-      "Requirement already satisfied: plotly in c:\\programdata\\anaconda3\\lib\\site-packages (6.3.0)\n",
+-      "Requirement already satisfied: altair!=5.4.0,!=5.4.1,<6,>=4.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (5.5.0)\n",
+-      "Requirement already satisfied: blinker<2,>=1.5.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (1.9.0)\n",
+-      "Requirement already satisfied: cachetools<7,>=4.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (5.5.1)\n",
+-      "Requirement already satisfied: click<9,>=7.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (8.2.1)\n",
+-      "Requirement already satisfied: numpy<3,>=1.23 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (2.3.5)\n",
+-      "Requirement already satisfied: packaging<26,>=20 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (25.0)\n",
+-      "Requirement already satisfied: pandas<3,>=1.4.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (2.3.3)\n",
+-      "Requirement already satisfied: pillow<13,>=7.1.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (12.0.0)\n",
+-      "Requirement already satisfied: protobuf<7,>=3.20 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (5.29.3)\n",
+-      "Requirement already satisfied: pyarrow<22,>=7.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (21.0.0)\n",
+-      "Requirement already satisfied: requests<3,>=2.27 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (2.32.5)\n",
+-      "Requirement already satisfied: tenacity<10,>=8.1.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (9.1.2)\n",
+-      "Requirement already satisfied: toml<2,>=0.10.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (0.10.2)\n",
+-      "Requirement already satisfied: typing-extensions<5,>=4.4.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (4.15.0)\n",
+-      "Requirement already satisfied: watchdog<7,>=2.1.5 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (6.0.0)\n",
+-      "Requirement already satisfied: gitpython!=3.1.19,<4,>=3.0.7 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (3.1.45)\n",
+-      "Requirement already satisfied: tornado!=6.5.0,<7,>=6.0.3 in c:\\programdata\\anaconda3\\lib\\site-packages (from streamlit) (6.5.1)\n",
+-      "Requirement already satisfied: jinja2 in c:\\programdata\\anaconda3\\lib\\site-packages (from altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (3.1.6)\n",
+-      "Requirement already satisfied: jsonschema>=3.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (4.25.0)\n",
+-      "Requirement already satisfied: narwhals>=1.14.2 in c:\\programdata\\anaconda3\\lib\\site-packages (from altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (2.7.0)\n",
+-      "Requirement already satisfied: colorama in c:\\programdata\\anaconda3\\lib\\site-packages (from click<9,>=7.0->streamlit) (0.4.6)\n",
+-      "Requirement already satisfied: gitdb<5,>=4.0.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from gitpython!=3.1.19,<4,>=3.0.7->streamlit) (4.0.12)\n",
+-      "Requirement already satisfied: smmap<6,>=3.0.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from gitdb<5,>=4.0.1->gitpython!=3.1.19,<4,>=3.0.7->streamlit) (4.0.0)\n",
+-      "Requirement already satisfied: python-dateutil>=2.8.2 in c:\\programdata\\anaconda3\\lib\\site-packages (from pandas<3,>=1.4.0->streamlit) (2.9.0.post0)\n",
+-      "Requirement already satisfied: pytz>=2020.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from pandas<3,>=1.4.0->streamlit) (2025.2)\n",
+-      "Requirement already satisfied: tzdata>=2022.7 in c:\\programdata\\anaconda3\\lib\\site-packages (from pandas<3,>=1.4.0->streamlit) (2025.2)\n",
+-      "Requirement already satisfied: charset_normalizer<4,>=2 in c:\\programdata\\anaconda3\\lib\\site-packages (from requests<3,>=2.27->streamlit) (3.4.4)\n",
+-      "Requirement already satisfied: idna<4,>=2.5 in c:\\programdata\\anaconda3\\lib\\site-packages (from requests<3,>=2.27->streamlit) (3.11)\n",
+-      "Requirement already satisfied: urllib3<3,>=1.21.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from requests<3,>=2.27->streamlit) (2.5.0)\n",
+-      "Requirement already satisfied: certifi>=2017.4.17 in c:\\programdata\\anaconda3\\lib\\site-packages (from requests<3,>=2.27->streamlit) (2025.11.12)\n",
+-      "Requirement already satisfied: attrs>=22.2.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from jsonschema>=3.0->altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (25.4.0)\n",
+-      "Requirement already satisfied: jsonschema-specifications>=2023.03.6 in c:\\programdata\\anaconda3\\lib\\site-packages (from jsonschema>=3.0->altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (2025.9.1)\n",
+-      "Requirement already satisfied: referencing>=0.28.4 in c:\\programdata\\anaconda3\\lib\\site-packages (from jsonschema>=3.0->altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (0.37.0)\n",
+-      "Requirement already satisfied: rpds-py>=0.7.1 in c:\\programdata\\anaconda3\\lib\\site-packages (from jsonschema>=3.0->altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (0.28.0)\n",
+-      "Requirement already satisfied: six>=1.5 in c:\\programdata\\anaconda3\\lib\\site-packages (from python-dateutil>=2.8.2->pandas<3,>=1.4.0->streamlit) (1.17.0)\n",
+-      "Requirement already satisfied: MarkupSafe>=2.0 in c:\\programdata\\anaconda3\\lib\\site-packages (from jinja2->altair!=5.4.0,!=5.4.1,<6,>=4.0->streamlit) (3.0.2)\n",
+-      "Note: you may need to restart the kernel to use updated packages.\n",
+-      "\"c:/ProgramData/anaconda3/python.exe\" -m streamlit run app/app.py\n"
+-     ]
+-    }
+-   ],
+-   "source": [
+-    "%pip install streamlit plotly\n",
+-    "import sys\n",
+-    "py_path = sys.executable.replace(\"\\\\\", \"/\")\n",
+-    "print(f'\"{py_path}\" -m streamlit run app/app.py')"
+-   ]
+-  },
+-  {
+-   "cell_type": "code",
+-   "execution_count": 1,
+-   "id": "bab1461d",
+-   "metadata": {},
+-   "outputs": [
+-    {
+-     "name": "stdout",
+-     "output_type": "stream",
+-     "text": [
+-      "Note: you may need to restart the kernel to use updated packages.\n",
+-      "App is running -> http://localhost:8501\n"
+-     ]
+-    }
+-   ],
+-   "source": [
+-    "%pip install -q streamlit plotly\n",
+-    "import subprocess, sys\n",
+-    "\n",
+-    "proc = subprocess.Popen(\n",
+-    "    [sys.executable, \"-m\", \"streamlit\", \"run\", \"app/app.py\"],\n",
+-    "    cwd=\"..\"\n",
+-    ")\n",
+-    "print(\"App is running -> http://localhost:8501\")"
+-   ]
+   }
+  ],
+  "metadata": {
+diff --git a/requirements-dev.txt b/requirements-dev.txt
+new file mode 100644
+index 0000000..795bb0a
+--- /dev/null
++++ b/requirements-dev.txt
+@@ -0,0 +1,3 @@
++-r requirements.txt
++pytest>=8.0
++ruff>=0.6
+diff --git a/ruff.toml b/ruff.toml
+new file mode 100644
+index 0000000..637655d
+--- /dev/null
++++ b/ruff.toml
+@@ -0,0 +1,5 @@
++line-length = 110
++target-version = "py311"
++
++[lint]
++select = ["E", "F", "W", "I", "UP", "B"]
+diff --git a/scripts/train.py b/scripts/train.py
+new file mode 100644
+index 0000000..73a2104
+--- /dev/null
++++ b/scripts/train.py
+@@ -0,0 +1,61 @@
++"""Train the shipped model and rewrite models/.
++
++    python scripts/train.py
++
++Reads data/stellar_data.csv (see data/README.md), fits the pre-pruned random
++forest that the app loads, prints the held-out score, and writes the four
++artifacts the app needs.
++"""
++
++from __future__ import annotations
++
++import sys
++from pathlib import Path
++
++import joblib
++from sklearn.ensemble import RandomForestClassifier
++from sklearn.metrics import accuracy_score, classification_report, f1_score
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++from src.preprocessing import (  # noqa: E402
++    FEATURES,
++    clean_and_engineer_features,
++    load_raw,
++    prepare_data_splits,
++)
++
++MODELS = ROOT / "models"
++
++
++def main() -> None:
++    raw = load_raw(str(ROOT / "data" / "stellar_data.csv"))
++    clean = clean_and_engineer_features(raw)
++    X_train, X_test, y_train, y_test, scaler, label_encoder = prepare_data_splits(clean)
++
++    model = RandomForestClassifier(
++        n_estimators=100,
++        max_depth=20,
++        min_samples_leaf=5,
++        random_state=42,
++        n_jobs=-1,
++    )
++    model.fit(X_train, y_train)
++
++    predictions = model.predict(X_test)
++    print(f"train rows {X_train.shape[0]:,}  test rows {X_test.shape[0]:,}")
++    print(f"test macro F1 {f1_score(y_test, predictions, average='macro'):.4f}")
++    print(f"test accuracy {accuracy_score(y_test, predictions):.4f}")
++    print(classification_report(y_test, predictions, target_names=label_encoder.classes_))
++
++    MODELS.mkdir(exist_ok=True)
++    joblib.dump(model, MODELS / "rf_model.joblib")
++    joblib.dump(scaler, MODELS / "scaler.joblib")
++    joblib.dump(label_encoder, MODELS / "label_encoder.joblib")
++    joblib.dump(list(FEATURES), MODELS / "feature_names.joblib")
++    print(f"wrote 4 artifacts to {MODELS.relative_to(ROOT)}/")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/sdss_stellar_classification_report.html b/sdss_stellar_classification_report.html
+deleted file mode 100644
+index 6bce40d..0000000
+--- a/sdss_stellar_classification_report.html
++++ /dev/null
+@@ -1,1370 +0,0 @@
+-<!DOCTYPE html>
+-<html lang="en" class="scroll-smooth">
+-<head>
+-  <meta charset="UTF-8" />
+-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-  <title>Automated Spectral Classification of 100,000 SDSS Celestial Objects — Research Paper</title>
+-
+-  <!-- Google Fonts: Source Serif 4 (Academic Prose), Inter (UI/Tables), JetBrains Mono (Telemetry/Math) -->
+-  <link rel="preconnect" href="https://fonts.googleapis.com" />
+-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet" />
+-
+-  <!-- Tailwind CSS CDN -->
+-  <script src="https://cdn.tailwindcss.com"></script>
+-  <!-- Chart.js CDN -->
+-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+-
+-  <script>
+-    tailwind.config = {
+-      darkMode: 'class',
+-      theme: {
+-        extend: {
+-          fontFamily: {
+-            serif: ['"Source Serif 4"', 'Georgia', 'serif'],
+-            sans: ['Inter', 'system-ui', 'sans-serif'],
+-            mono: ['"JetBrains Mono"', 'monospace'],
+-          },
+-          colors: {
+-            deskLight: '#EEF2F7',
+-            deskDark: '#070B14',
+-            paperDark: '#0F172A',
+-            royal: '#312E81',
+-            gold: '#B45309',
+-          }
+-        }
+-      }
+-    };
+-  </script>
+-
+-  <style>
+-    /* Base Typography & Theme Transitions */
+-    :root {
+-      --paper-bg: #FFFFFF;
+-      --desk-bg: #EEF2F7;
+-      --ink-primary: #0F172A;
+-      --ink-secondary: #334155;
+-      --ink-muted: #64748B;
+-      --border-subtle: #E2E8F0;
+-      --accent-indigo: #3730A3;
+-      --accent-gold: #B45309;
+-    }
+-
+-    html.dark {
+-      --paper-bg: rgba(15, 23, 42, 0.92);
+-      --desk-bg: #070B14;
+-      --ink-primary: #F8FAFC;
+-      --ink-secondary: #CBD5E1;
+-      --ink-muted: #94A3B8;
+-      --border-subtle: rgba(148, 163, 184, 0.18);
+-      --accent-indigo: #818CF8;
+-      --accent-gold: #FBBF24;
+-    }
+-
+-    body {
+-      background-color: var(--desk-bg);
+-      color: var(--ink-primary);
+-      transition: background-color 0.3s ease, color 0.3s ease;
+-    }
+-
+-    /* Subtle Starfield Glow in Observatory Dark Mode */
+-    html.dark body {
+-      background-image:
+-        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 45%),
+-        radial-gradient(circle at 85% 25%, rgba(168, 85, 247, 0.08) 0%, transparent 45%),
+-        radial-gradient(circle at 50% 85%, rgba(49, 46, 129, 0.12) 0%, transparent 50%);
+-      background-attachment: fixed;
+-    }
+-
+-    .paper-sheet {
+-      background-color: var(--paper-bg);
+-      border: 1px solid var(--border-subtle);
+-      box-shadow: 0 20px 50px -15px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
+-      transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+-    }
+-
+-    html.dark .paper-sheet {
+-      backdrop-filter: blur(16px);
+-      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(129, 140, 248, 0.12);
+-    }
+-
+-    /* Top Accent Stripe */
+-    .paper-top-accent {
+-      background: linear-gradient(90deg, #1E1B4B 0%, #3730A3 48%, #0284C7 78%, #D97706 100%);
+-    }
+-
+-    /* Academic Prose */
+-    .academic-prose p {
+-      font-family: 'Source Serif 4', Georgia, serif;
+-      font-size: 1.075rem;
+-      line-height: 1.78;
+-      color: var(--ink-secondary);
+-      text-align: justify;
+-      hyphens: auto;
+-    }
+-
+-    /* Native HTML/CSS Mathematical Equation Block */
+-    .math-block {
+-      font-family: 'Source Serif 4', Georgia, serif;
+-      font-style: italic;
+-    }
+-    .math-frac {
+-      display: inline-flex;
+-      flex-direction: column;
+-      align-items: center;
+-      vertical-align: middle;
+-      margin: 0 0.25rem;
+-      line-height: 1.2;
+-    }
+-    .math-frac .num {
+-      border-bottom: 1px solid currentColor;
+-      padding: 0 0.35rem 0.15rem;
+-      font-size: 0.92em;
+-    }
+-    .math-frac .den {
+-      padding: 0.15rem 0.35rem 0;
+-      font-size: 0.92em;
+-    }
+-
+-    /* TOC Active Link */
+-    .toc-link {
+-      border-left: 2px solid transparent;
+-      transition: all 0.2s ease;
+-    }
+-    .toc-link.active {
+-      border-left-color: var(--accent-indigo);
+-      color: var(--accent-indigo);
+-      font-weight: 600;
+-      background-color: rgba(55, 48, 163, 0.06);
+-    }
+-    html.dark .toc-link.active {
+-      background-color: rgba(129, 140, 248, 0.12);
+-    }
+-
+-    /* Reading Progress Bar */
+-    #reading-progress {
+-      position: fixed;
+-      top: 0;
+-      left: 0;
+-      height: 3px;
+-      width: 0%;
+-      z-index: 60;
+-      background: linear-gradient(90deg, #4338CA, #0284C7, #D97706);
+-      transition: width 0.08s linear;
+-    }
+-
+-    /* Confusion Matrix Cell Hover */
+-    .cm-cell {
+-      transition: transform 0.15s ease, box-shadow 0.15s ease;
+-    }
+-    .cm-cell:hover {
+-      transform: scale(1.02);
+-      z-index: 10;
+-      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.15);
+-    }
+-
+-    /* Print / Save as PDF Stylesheet */
+-    @media print {
+-      @page {
+-        size: A4 portrait;
+-        margin: 14mm 14mm 14mm 14mm;
+-      }
+-      html, body, html.dark, html.dark body {
+-        background: #FFFFFF !important;
+-        background-image: none !important;
+-        color: #0F172A !important;
+-        font-size: 10.5pt !important;
+-      }
+-      .no-print {
+-        display: none !important;
+-      }
+-      .paper-sheet {
+-        box-shadow: none !important;
+-        border: none !important;
+-        background: #FFFFFF !important;
+-        max-width: 100% !important;
+-        margin: 0 !important;
+-        padding: 0 !important;
+-      }
+-      .paper-top-accent {
+-        height: 4px !important;
+-        -webkit-print-color-adjust: exact;
+-        print-color-adjust: exact;
+-      }
+-      .academic-prose p {
+-        font-size: 10.5pt !important;
+-        line-height: 1.55 !important;
+-        color: #1E293B !important;
+-      }
+-      figure, table, .callout-box, .kpi-grid, .arch-grid, .future-grid {
+-        break-inside: avoid !important;
+-        page-break-inside: avoid !important;
+-      }
+-      h2, h3 {
+-        break-after: avoid !important;
+-        page-break-after: avoid !important;
+-      }
+-      * {
+-        -webkit-print-color-adjust: exact !important;
+-        print-color-adjust: exact !important;
+-      }
+-    }
+-  </style>
+-</head>
+-<body class="antialiased selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-500/40 dark:selection:text-white">
+-
+-  <!-- Top Reading Progress Bar -->
+-  <div id="reading-progress" class="no-print"></div>
+-
+-  <!-- Sticky Top Academic Utility Bar -->
+-  <header class="no-print sticky top-0 z-50 backdrop-blur-md bg-white/85 dark:bg-slate-950/85 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
+-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+-      <div class="flex items-center gap-3 min-w-0">
+-        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-950 dark:bg-indigo-500/20 text-amber-400 font-serif font-bold text-sm border border-indigo-800/40 shrink-0">
+-          SDSS
+-        </span>
+-        <div class="truncate">
+-          <p class="font-sans text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+-            Automated Spectral Classification of 100,000 SDSS Celestial Objects
+-          </p>
+-          <p class="hidden sm:block font-mono text-[11px] text-slate-500 dark:text-slate-400">
+-            Yousef Mohamed Magdy • ID: 42511126 • Sec: A4
+-          </p>
+-        </div>
+-      </div>
+-
+-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+-        <!-- Theme Toggle -->
+-        <button id="theme-toggle" type="button" aria-label="Toggle Observatory Dark Mode"
+-          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+-          <span id="theme-icon" class="text-sm">🌙</span>
+-          <span id="theme-label" class="hidden sm:inline">Observatory Dark</span>
+-        </button>
+-
+-        <!-- Print / Save as PDF -->
+-        <button onclick="window.print()" type="button"
+-          class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-900 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer">
+-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/>
+-          </svg>
+-          <span>Print / Save PDF</span>
+-        </button>
+-      </div>
+-    </div>
+-  </header>
+-
+-  <!-- Main Desktop Layout: Sticky TOC + Paper Column -->
+-  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-10 flex items-start justify-center gap-8">
+-
+-    <!-- Sticky Left Table of Contents Rail (Desktop) -->
+-    <aside class="no-print hidden lg:block w-60 shrink-0 sticky top-20">
+-      <div class="rounded-xl bg-white/80 dark:bg-slate-900/70 backdrop-blur border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+-        <p class="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3 px-2">
+-          Contents
+-        </p>
+-        <nav id="toc-nav" class="space-y-1 text-xs font-sans text-slate-600 dark:text-slate-300">
+-          <a href="#abstract" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">Abstract &amp; KPIs</a>
+-          <a href="#sec-1" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">1. Introduction</a>
+-          <a href="#sec-2" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">2. Dataset &amp; Methodology</a>
+-          <a href="#sec-3" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">3. Model Architectures</a>
+-          <a href="#sec-4" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">4. Experimental Results</a>
+-          <a href="#sec-5" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">5. Interpretability</a>
+-          <a href="#sec-6" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">6. Limitations &amp; Conclusion</a>
+-          <a href="#references" class="toc-link block px-2.5 py-1.5 rounded-r-md hover:text-indigo-700 dark:hover:text-indigo-300">References</a>
+-        </nav>
+-
+-        <div class="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 px-2">
+-          <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-1">Winning Model</p>
+-          <p class="text-xs font-semibold text-indigo-900 dark:text-indigo-300">Tuned Random Forest</p>
+-          <p class="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">Test F1: 0.9763</p>
+-          <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400">5-Fold CV: 0.9749 ± 0.0011</p>
+-        </div>
+-      </div>
+-    </aside>
+-
+-    <!-- Central Academic Paper Column -->
+-    <main class="paper-sheet w-full max-w-[940px] rounded-2xl overflow-hidden">
+-      <!-- Top Royal-Indigo & Gold Accent Border -->
+-      <div class="paper-top-accent h-1.5 w-full"></div>
+-
+-      <article class="px-6 sm:px-12 md:px-14 py-8 sm:py-12 academic-prose">
+-
+-        <!-- Running Masthead -->
+-        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] tracking-wider uppercase text-slate-500 dark:text-slate-400">
+-          <span>Computational Astrophysics &amp; Machine Learning</span>
+-          <span class="text-amber-700 dark:text-amber-400 font-semibold">December 2026</span>
+-        </div>
+-
+-        <!-- Hero Title Block -->
+-        <header class="mb-8">
+-          <h1 class="font-serif text-2xl sm:text-3xl md:text-[2.15rem] font-bold leading-tight tracking-tight text-slate-900 dark:text-white mb-5">
+-            Automated Spectral Classification of 100,000 SDSS Celestial Objects: A Comparative Study of Linear, Bagging, and Gradient Boosting Ensembles
+-          </h1>
+-
+-          <!-- Author & Metadata Chips -->
+-          <div class="flex flex-wrap items-center gap-2.5 mb-3 font-sans text-xs">
+-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-900 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-800 font-semibold">
+-              <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+-              Yousef Mohamed Magdy
+-            </span>
+-            <span class="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono">
+-              ID: 42511126
+-            </span>
+-            <span class="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 font-mono font-medium">
+-              Section: A4
+-            </span>
+-          </div>
+-          <p class="font-sans text-xs sm:text-sm text-slate-600 dark:text-slate-400 !text-left">
+-            Faculty of Artificial Intelligence, Delta University for Science and Technology
+-          </p>
+-        </header>
+-
+-        <!-- 4 Executive KPI Callout Cards -->
+-        <section id="abstract" class="kpi-grid grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-8">
+-          <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/90 dark:border-slate-700/70">
+-            <p class="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Catalog Scale</p>
+-            <p class="font-mono text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">100,000</p>
+-            <p class="font-sans text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 !text-left">SDSS Objects (80k / 20k)</p>
+-          </div>
+-          <div class="rounded-xl p-4 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60">
+-            <p class="font-mono text-[10px] uppercase tracking-wider text-indigo-700 dark:text-indigo-300 mb-1">Test Macro F1</p>
+-            <p class="font-mono text-xl sm:text-2xl font-bold text-indigo-900 dark:text-indigo-200">97.63%</p>
+-            <p class="font-sans text-[11px] text-indigo-700/80 dark:text-indigo-300/80 mt-0.5 !text-left">Tuned Random Forest</p>
+-          </div>
+-          <div class="rounded-xl p-4 bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800/60">
+-            <p class="font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-300 mb-1">5-Fold Stratified CV</p>
+-            <p class="font-mono text-xl sm:text-2xl font-bold text-sky-900 dark:text-sky-200">97.49%</p>
+-            <p class="font-mono text-[11px] text-sky-700/80 dark:text-sky-300/80 mt-0.5 !text-left">± 0.11% Std Dev</p>
+-          </div>
+-          <div class="rounded-xl p-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60">
+-            <p class="font-mono text-[10px] uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-1">Boundary Gain</p>
+-            <p class="font-mono text-xl sm:text-2xl font-bold text-amber-900 dark:text-amber-200">−40%</p>
+-            <p class="font-sans text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-0.5 !text-left">QSO–Galaxy Errors vs. LR</p>
+-          </div>
+-        </section>
+-
+-        <!-- Academic Abstract Box -->
+-        <div class="callout-box rounded-r-xl border-l-4 border-indigo-700 dark:border-indigo-400 bg-slate-50/90 dark:bg-slate-800/40 p-5 sm:p-6 mb-10">
+-          <h2 class="font-sans text-xs font-bold uppercase tracking-widest text-indigo-900 dark:text-indigo-300 mb-2.5">Abstract</h2>
+-          <p class="!text-[0.98rem] !leading-relaxed mb-4">
+-            Modern digital sky surveys generate photometric and spectroscopic catalogs at scales that render manual object classification intractable. In this paper, we present a rigorous, reproducible machine learning evaluation across <strong>100,000 astronomical observations</strong> from the Sloan Digital Sky Survey (SDSS) spanning three spectral classes: <strong>Galaxies (GALAXY)</strong>, <strong>Quasars (QSO)</strong>, and <strong>Stars (STAR)</strong>. We benchmark three distinct algorithmic families—Linear (<strong>Logistic Regression</strong>), Bagging (<strong>Random Forest</strong>), and Boosting (<strong>HistGradientBoostingClassifier</strong>)—under a stratified 80/20 holdout protocol and 5-fold cross-validation using <strong>Macro F1-Score</strong> to counter class imbalance. Pre-pruning regularization (<span class="font-mono text-xs">max_depth=20, min_samples_leaf=5</span>) reduced the Random Forest generalization gap by 69% (from 2.37% to 0.73%) while preserving peak unseen performance. The resulting <strong>Tuned Random Forest</strong> achieved the highest overall <strong>Test Macro F1 of 0.9763</strong> (<strong>97.97%</strong> accuracy; 19,593/20,000 correct) and <strong>5-Fold CV Mean of 0.9749 ± 0.0011</strong>, reducing quasar-as-galaxy misclassifications by 40% relative to the linear baseline. Interpretability analysis confirms spectroscopic <span class="font-mono text-xs">redshift</span> as the dominant physical predictor (<strong>55.6%</strong> importance), while uncovering a critical 32.7% contribution from SDSS survey-targeting metadata (<span class="font-mono text-xs">MJD, alpha, plate, delta</span>).
+-          </p>
+-          <div class="flex flex-wrap items-center gap-1.5 font-sans text-[11px]">
+-            <span class="font-semibold text-slate-600 dark:text-slate-400 mr-1">Keywords:</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">SDSS</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Spectral Classification</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Random Forest</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">HistGradientBoosting</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Macro F1-Score</span>
+-            <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Feature Importance</span>
+-          </div>
+-        </div>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 1: INTRODUCTION -->
+-        <!-- ================================================================ -->
+-        <section id="sec-1" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">1.</span>
+-            Introduction &amp; Astrophysical Motivation
+-          </h2>
+-          <p class="mb-4">
+-            Large-scale astronomical surveys such as the Sloan Digital Sky Survey (SDSS) have transformed observational astronomy into a data-intensive discipline, cataloging hundreds of millions of celestial sources across optical and near-infrared wavelengths [1]. Accurate, automated taxonomic classification of these objects is a foundational prerequisite for downstream cosmological research—including mapping large-scale galactic structure, tracing stellar populations within the Milky Way, and identifying distant supermassive black holes.
+-          </p>
+-          <p class="mb-4">
+-            In optical-spectroscopic catalogs, celestial objects are partitioned into three canonical spectral classes with distinct astrophysical signatures:
+-          </p>
+-          <ul class="space-y-2 mb-5 pl-5 list-disc font-serif text-[1.03rem] text-slate-700 dark:text-slate-300">
+-            <li><strong class="text-slate-900 dark:text-white">Stars (<span class="font-mono text-sm text-amber-700 dark:text-amber-400">STAR</span>):</strong> Luminous point-like sources residing within the Milky Way galaxy, characterized by thermal blackbody continua and near-zero spectroscopic redshift (<span class="font-mono text-sm">z ≈ 0</span>).</li>
+-            <li><strong class="text-slate-900 dark:text-white">Galaxies (<span class="font-mono text-sm text-sky-700 dark:text-sky-400">GALAXY</span>):</strong> Gravitationally bound extragalactic systems of stars, interstellar gas, and dark matter exhibiting extended optical profiles and moderate cosmological redshifts.</li>
+-            <li><strong class="text-slate-900 dark:text-white">Quasars (<span class="font-mono text-sm text-purple-700 dark:text-purple-400">QSO</span>):</strong> Hyper-luminous Active Galactic Nuclei (AGN) powered by accreting supermassive black holes at deep cosmological distances, distinguished by intense ultraviolet/optical flux and high cosmological redshifts.</li>
+-          </ul>
+-          <p>
+-            While stars are readily separable from extragalactic sources via redshift, the photometric and spectral boundary between faint high-redshift galaxies and low-redshift quasars exhibits substantial non-linear overlap. This study addresses three primary objectives: (i) benchmarking three structurally distinct machine learning families—<strong>Linear</strong>, <strong>Bagging</strong>, and <strong>Boosting</strong>—on 100,000 SDSS observations; (ii) mitigating tree-ensemble overfitting systematically via pre-pruning regularization; and (iii) auditing model interpretability to disentangle genuine astrophysical predictors from survey-targeting metadata.
+-          </p>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 2: DATASET & METHODOLOGY -->
+-        <!-- ================================================================ -->
+-        <section id="sec-2" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">2.</span>
+-            Dataset &amp; Experimental Methodology
+-          </h2>
+-          <p class="mb-4">
+-            The dataset comprises <strong>100,000 labeled SDSS observations</strong> partitioned via a stratified <strong>80% / 20%</strong> split into <strong>80,000 training samples</strong> and <strong>20,000 unseen test samples</strong>. Stratification preserves the natural class imbalance across both partitions: <strong>Galaxies</strong> represent ~<strong>59.4%</strong> (test support: <span class="font-mono text-sm">11,889</span>), <strong>Stars</strong> represent ~<strong>21.6%</strong> (test support: <span class="font-mono text-sm">4,319</span>), and <strong>Quasars</strong> represent the minority class at ~<strong>19.0%</strong> (test support: <span class="font-mono text-sm">3,792</span>).
+-          </p>
+-
+-          <!-- Feature Taxonomy Table -->
+-          <div class="my-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/80">
+-            <table class="w-full text-left border-collapse font-sans text-xs sm:text-sm">
+-              <thead>
+-                <tr class="bg-slate-900 dark:bg-slate-800 text-white">
+-                  <th class="py-3 px-4 font-semibold">Feature(s)</th>
+-                  <th class="py-3 px-4 font-semibold">Category</th>
+-                  <th class="py-3 px-4 font-semibold">Physical / Observational Description</th>
+-                </tr>
+-              </thead>
+-              <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-4 font-mono font-semibold text-indigo-800 dark:text-indigo-300">redshift</td>
+-                  <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 text-[11px] font-medium">Spectroscopic</span></td>
+-                  <td class="py-2.5 px-4">Fractional shift in spectral lines induced by cosmic expansion; primary cosmological distance proxy.</td>
+-                </tr>
+-                <tr class="bg-slate-50/70 dark:bg-slate-800/30">
+-                  <td class="py-2.5 px-4 font-mono font-semibold text-sky-800 dark:text-sky-300">u, g, r, i, z</td>
+-                  <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-200 text-[11px] font-medium">Photometric (5)</span></td>
+-                  <td class="py-2.5 px-4">Optical filter magnitudes: <span class="font-mono text-xs">u</span> (355 nm, UV), <span class="font-mono text-xs">g</span> (469 nm, Green), <span class="font-mono text-xs">r</span> (617 nm, Red), <span class="font-mono text-xs">i</span> (748 nm, Near-IR), <span class="font-mono text-xs">z</span> (893 nm, IR).</td>
+-                </tr>
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-4 font-mono font-semibold text-amber-800 dark:text-amber-300">alpha, delta</td>
+-                  <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[11px] font-medium">Equatorial Coords</span></td>
+-                  <td class="py-2.5 px-4">Right Ascension (<span class="font-mono text-xs">alpha</span>) and Declination (<span class="font-mono text-xs">delta</span>) celestial sphere position angles.</td>
+-                </tr>
+-                <tr class="bg-slate-50/70 dark:bg-slate-800/30">
+-                  <td class="py-2.5 px-4 font-mono font-semibold text-amber-800 dark:text-amber-300">plate, MJD</td>
+-                  <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[11px] font-medium">Survey Metadata</span></td>
+-                  <td class="py-2.5 px-4">SDSS spectroscopic plate identifier (<span class="font-mono text-xs">plate</span>) and Modified Julian Date (<span class="font-mono text-xs">MJD</span>) of observation.</td>
+-                </tr>
+-              </tbody>
+-            </table>
+-          </div>
+-
+-          <!-- FIGURE 1: Class Distribution + SDSS Optical Filter Spectrum SVG -->
+-          <figure class="my-8 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-5">
+-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+-              <!-- (a) Doughnut Chart -->
+-              <div>
+-                <p class="font-sans text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 text-center">
+-                  (a) Stratified Class Distribution (N = 100,000)
+-                </p>
+-                <div class="relative h-56 w-full max-w-[280px] mx-auto">
+-                  <canvas id="classDistChart"></canvas>
+-                </div>
+-              </div>
+-
+-              <!-- (b) SDSS Optical Filter Wavelength Spectrum SVG -->
+-              <div>
+-                <p class="font-sans text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 text-center">
+-                  (b) SDSS Photometric Filter Passbands (355–893 nm)
+-                </p>
+-                <svg viewBox="0 0 420 215" class="w-full h-auto" role="img" aria-label="SDSS Optical Filter Wavelength Spectrum">
+-                  <defs>
+-                    <linearGradient id="specBar" x1="0%" y1="0%" x2="100%" y2="0%">
+-                      <stop offset="0%" stop-color="#7C3AED"/>
+-                      <stop offset="25%" stop-color="#10B981"/>
+-                      <stop offset="52%" stop-color="#EF4444"/>
+-                      <stop offset="76%" stop-color="#991B1B"/>
+-                      <stop offset="100%" stop-color="#450A0A"/>
+-                    </linearGradient>
+-                  </defs>
+-                  <!-- Subtle grid lines -->
+-                  <line x1="25" y1="165" x2="395" y2="165" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5"/>
+-                  <rect x="25" y="167" width="370" height="6" rx="3" fill="url(#specBar)" opacity="0.85"/>
+-
+-                  <!-- Filter Gaussian Curves -->
+-                  <!-- u: 355nm -->
+-                  <path d="M 35 165 Q 68 35 102 165" fill="#8B5CF6" fill-opacity="0.22" stroke="#8B5CF6" stroke-width="2.5"/>
+-                  <text x="68" y="48" text-anchor="middle" fill="#8B5CF6" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">u</text>
+-                  <text x="68" y="190" text-anchor="middle" fill="currentColor" opacity="0.75" font-family="JetBrains Mono, monospace" font-size="10">355 nm</text>
+-                  <text x="68" y="204" text-anchor="middle" fill="currentColor" opacity="0.55" font-family="Inter, sans-serif" font-size="9">UV</text>
+-
+-                  <!-- g: 469nm -->
+-                  <path d="M 98 165 Q 138 28 178 165" fill="#10B981" fill-opacity="0.22" stroke="#10B981" stroke-width="2.5"/>
+-                  <text x="138" y="42" text-anchor="middle" fill="#10B981" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">g</text>
+-                  <text x="138" y="190" text-anchor="middle" fill="currentColor" opacity="0.75" font-family="JetBrains Mono, monospace" font-size="10">469 nm</text>
+-                  <text x="138" y="204" text-anchor="middle" fill="currentColor" opacity="0.55" font-family="Inter, sans-serif" font-size="9">Green</text>
+-
+-                  <!-- r: 617nm -->
+-                  <path d="M 168 165 Q 210 32 252 165" fill="#EF4444" fill-opacity="0.22" stroke="#EF4444" stroke-width="2.5"/>
+-                  <text x="210" y="45" text-anchor="middle" fill="#EF4444" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">r</text>
+-                  <text x="210" y="190" text-anchor="middle" fill="currentColor" opacity="0.75" font-family="JetBrains Mono, monospace" font-size="10">617 nm</text>
+-                  <text x="210" y="204" text-anchor="middle" fill="currentColor" opacity="0.55" font-family="Inter, sans-serif" font-size="9">Red</text>
+-
+-                  <!-- i: 748nm -->
+-                  <path d="M 242 165 Q 282 40 322 165" fill="#F97316" fill-opacity="0.22" stroke="#F97316" stroke-width="2.5"/>
+-                  <text x="282" y="54" text-anchor="middle" fill="#F97316" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">i</text>
+-                  <text x="282" y="190" text-anchor="middle" fill="currentColor" opacity="0.75" font-family="JetBrains Mono, monospace" font-size="10">748 nm</text>
+-                  <text x="282" y="204" text-anchor="middle" fill="currentColor" opacity="0.55" font-family="Inter, sans-serif" font-size="9">Near-IR</text>
+-
+-                  <!-- z: 893nm -->
+-                  <path d="M 312 165 Q 352 52 390 165" fill="#EC4899" fill-opacity="0.22" stroke="#EC4899" stroke-width="2.5"/>
+-                  <text x="352" y="64" text-anchor="middle" fill="#EC4899" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">z</text>
+-                  <text x="352" y="190" text-anchor="middle" fill="currentColor" opacity="0.75" font-family="JetBrains Mono, monospace" font-size="10">893 nm</text>
+-                  <text x="352" y="204" text-anchor="middle" fill="currentColor" opacity="0.55" font-family="Inter, sans-serif" font-size="9">Infrared</text>
+-                </svg>
+-              </div>
+-            </div>
+-            <figcaption class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 font-sans text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+-              <strong class="text-slate-900 dark:text-slate-200">Figure 1. Dataset Composition &amp; Optical Passbands.</strong> (a) Class proportions across the 100,000-object catalog illustrating the 3.1:1 majority-to-minority ratio between Galaxies and Quasars. (b) Effective central wavelengths of the five SDSS photometric filters spanning ultraviolet to infrared regimes.
+-            </figcaption>
+-          </figure>
+-
+-          <!-- Evaluation Protocol & Mathematical Equations -->
+-          <h3 class="font-sans text-sm font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-300 mt-6 mb-3">
+-            2.1 Evaluation Protocol &amp; Mathematical Formulation
+-          </h3>
+-          <p class="mb-4">
+-            Because Galaxies constitute 59.4% of the catalog while Quasars represent only 19.0%, raw accuracy can mask poor minority-class sensitivity. We therefore adopt <strong>Macro F1-Score</strong> as the primary metric, weighting all <span class="font-mono text-sm">C = 3</span> classes equally, coupled with <strong>5-Fold Stratified Cross-Validation</strong> on the 80,000 training records to quantify generalization stability:
+-          </p>
+-
+-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-5">
+-            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/70 p-4 flex flex-col justify-center items-center text-slate-800 dark:text-slate-100">
+-              <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-2">Macro F1-Score (Eq. 1)</p>
+-              <div class="math-block text-base sm:text-lg">
+-                F<sub>1,macro</sub> =
+-                <span class="math-frac"><span class="num">1</span><span class="den">C</span></span>
+-                <span class="text-xl not-italic mx-0.5">&Sigma;</span><sub class="text-xs">c=1</sub><sup class="text-xs">C</sup>
+-                <span class="math-frac">
+-                  <span class="num">2 &middot; P<sub>c</sub> &middot; R<sub>c</sub></span>
+-                  <span class="den">P<sub>c</sub> + R<sub>c</sub></span>
+-                </span>
+-              </div>
+-              <p class="font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-2">
+-                P<sub>c</sub> = TP<sub>c</sub> / (TP<sub>c</sub> + FP<sub>c</sub>), &nbsp; R<sub>c</sub> = TP<sub>c</sub> / (TP<sub>c</sub> + FN<sub>c</sub>)
+-              </p>
+-            </div>
+-
+-            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/70 p-4 flex flex-col justify-center items-center text-slate-800 dark:text-slate-100">
+-              <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-2">5-Fold CV Mean &amp; Std (Eq. 2)</p>
+-              <div class="math-block text-base sm:text-lg">
+-                &mu;<sub>CV</sub> =
+-                <span class="math-frac"><span class="num">1</span><span class="den">K</span></span>
+-                <span class="text-xl not-italic mx-0.5">&Sigma;</span><sub class="text-xs">k=1</sub><sup class="text-xs">K</sup> s<sub>k</sub>,
+-                &nbsp;&nbsp;
+-                &sigma;<sub>CV</sub> = &radic;<span class="border-t border-current pt-0.5 px-1">
+-                  <span class="math-frac"><span class="num">1</span><span class="den">K</span></span>
+-                  <span class="not-italic">&Sigma;</span>(s<sub>k</sub> &minus; &mu;<sub>CV</sub>)<sup>2</sup>
+-                </span>
+-              </div>
+-              <p class="font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-2">
+-                K = 5 stratified folds across 80,000 training objects
+-              </p>
+-            </div>
+-          </div>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 3: MODEL ARCHITECTURES & REGULARIZATION -->
+-        <!-- ================================================================ -->
+-        <section id="sec-3" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">3.</span>
+-            Model Architectures &amp; Regularization Strategy
+-          </h2>
+-          <p class="mb-6">
+-            To evaluate linear separability against parallel and sequential non-linear decision boundaries, we trained three distinct model families using identical train-test splits and evaluation metrics [2, 3, 4]:
+-          </p>
+-
+-          <!-- 3-Column Architectural Cards -->
+-          <div class="arch-grid grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+-            <!-- Card 1: LR -->
+-            <div class="rounded-xl p-5 bg-white dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+-              <div>
+-                <span class="inline-block font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 mb-2">Linear Baseline</span>
+-                <h3 class="font-serif text-lg font-bold text-slate-900 dark:text-white mb-2">Logistic Regression</h3>
+-                <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-400 mb-3">
+-                  Multinomial linear classifier establishing a low-variance baseline to test whether linear hyperplanes in 10D feature space can separate stars, galaxies, and quasars.
+-                </p>
+-              </div>
+-              <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+-                Diagnosis: High Bias (Underfitting)
+-              </div>
+-            </div>
+-
+-            <!-- Card 2: RF -->
+-            <div class="rounded-xl p-5 bg-indigo-50/50 dark:bg-indigo-950/30 border-2 border-indigo-300 dark:border-indigo-500/50 flex flex-col justify-between relative">
+-              <div>
+-                <span class="inline-block font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-600 text-white mb-2">Bagging Ensemble • Winner</span>
+-                <h3 class="font-serif text-lg font-bold text-slate-900 dark:text-white mb-2">Random Forest (Tuned)</h3>
+-                <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-300 mb-3">
+-                  100 parallel bootstrap-aggregated decision trees. Default unconstrained trees (<span class="font-mono">max_depth=None</span>, 3.05s) memorized training data (Train F1 = 1.0000); pre-pruning controlled variance.
+-                </p>
+-              </div>
+-              <div class="pt-3 border-t border-indigo-200/70 dark:border-indigo-800/60 font-mono text-[11px] text-indigo-800 dark:text-indigo-300">
+-                max_depth=20, min_samples_leaf=5
+-              </div>
+-            </div>
+-
+-            <!-- Card 3: HGB -->
+-            <div class="rounded-xl p-5 bg-white dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+-              <div>
+-                <span class="inline-block font-mono text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 mb-2">Boosting Ensemble</span>
+-                <h3 class="font-serif text-lg font-bold text-slate-900 dark:text-white mb-2">HistGradientBoosting</h3>
+-                <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-400 mb-3">
+-                  Histogram-based gradient boosting constructing sequential residual-correcting trees, concentrating splits on hard-to-separate QSO–Galaxy boundary samples.
+-                </p>
+-              </div>
+-              <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+-                max_iter=200, lr=0.1, max_depth=10
+-              </div>
+-            </div>
+-          </div>
+-
+-          <!-- Pre-Pruning Engineering Highlight Callout -->
+-          <div class="callout-box rounded-xl bg-gradient-to-r from-indigo-50 via-white to-emerald-50/70 dark:from-indigo-950/50 dark:via-slate-900 dark:to-emerald-950/30 border border-indigo-200/80 dark:border-indigo-800/60 p-5">
+-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+-              <div class="sm:max-w-[62%]">
+-                <p class="font-mono text-[10px] font-bold uppercase tracking-widest text-indigo-700 dark:text-indigo-400 mb-1">
+-                  Engineering Impact of Pre-Pruning
+-                </p>
+-                <p class="!text-sm !leading-relaxed !text-left text-slate-700 dark:text-slate-300">
+-                  Constraining tree depth (<span class="font-mono text-xs">max_depth=20</span>) and minimum leaf support (<span class="font-mono text-xs">min_samples_leaf=5</span>) eliminated sample-level memorization—shrinking the Train–Test generalization gap by <strong>69%</strong> with <strong>zero loss</strong> in unseen Test Macro F1.
+-                </p>
+-              </div>
+-              <div class="flex items-center gap-3 font-mono text-xs shrink-0">
+-                <div class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-center">
+-                  <span class="block text-[10px] text-slate-400">Default Gap</span>
+-                  <span class="text-base font-bold text-rose-600 dark:text-rose-400">2.37%</span>
+-                </div>
+-                <span class="text-slate-400 font-bold">&rarr;</span>
+-                <div class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 text-center">
+-                  <span class="block text-[10px] text-slate-400">Tuned Gap</span>
+-                  <span class="text-base font-bold text-emerald-600 dark:text-emerald-400">0.73%</span>
+-                </div>
+-              </div>
+-            </div>
+-          </div>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 4: EXPERIMENTAL RESULTS & COMPARATIVE ANALYSIS -->
+-        <!-- ================================================================ -->
+-        <section id="sec-4" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">4.</span>
+-            Experimental Results &amp; Comparative Analysis
+-          </h2>
+-          <p class="mb-5">
+-            Table 1 consolidates performance across all evaluated models. Both tree-based ensembles outperform Logistic Regression by approximately <strong>+2.5 percentage points</strong> in Test Macro F1 and elevate Quasar recall from <span class="font-mono text-sm">0.88</span> to <span class="font-mono text-sm">0.93</span>. Five-fold cross-validation confirms that <strong>Tuned Random Forest</strong> ranks first consistently (<span class="font-mono text-sm">0.9749 ± 0.0011</span>), while <strong>HistGradientBoosting</strong> achieves the narrowest generalization gap (<span class="font-mono text-sm">0.59%</span>) and lowest cross-validation variance (<span class="font-mono text-sm">± 0.0009</span>).
+-          </p>
+-
+-          <!-- TABLE 1: Master Benchmark Table -->
+-          <div class="my-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/80">
+-            <div class="px-4 py-2.5 bg-slate-100 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 font-sans text-xs font-semibold text-slate-700 dark:text-slate-200">
+-              Table 1. Master Benchmark Comparison Across Linear, Bagging, and Boosting Families (80k Train / 20k Test)
+-            </div>
+-            <table class="w-full text-left border-collapse font-sans text-xs">
+-              <thead>
+-                <tr class="bg-slate-900 dark:bg-slate-950 text-white">
+-                  <th class="py-2.5 px-3 font-semibold">Model</th>
+-                  <th class="py-2.5 px-3 font-semibold">Family</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">Train F1</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">Test F1</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">Gap</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">5-Fold CV Mean ± Std</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">QSO Recall</th>
+-                  <th class="py-2.5 px-3 font-semibold text-center">Test Accuracy</th>
+-                </tr>
+-              </thead>
+-              <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-3 font-medium">Logistic Regression</td>
+-                  <td class="py-2.5 px-3 text-slate-500 dark:text-slate-400">Linear Baseline</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9485</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9515</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">−0.30%</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9479 ± 0.0015</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.88</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">95.78%</td>
+-                </tr>
+-                <tr class="bg-slate-50/70 dark:bg-slate-800/30">
+-                  <td class="py-2.5 px-3 font-medium">Random Forest (Default)</td>
+-                  <td class="py-2.5 px-3 text-slate-500 dark:text-slate-400">Bagging (Unconstrained)</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-rose-600 dark:text-rose-400">1.0000</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9763</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-rose-600 dark:text-rose-400">2.37%</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-slate-400">—</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.93</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">97.97%</td>
+-                </tr>
+-                <tr class="bg-indigo-50/80 dark:bg-indigo-950/40 font-semibold text-slate-900 dark:text-white">
+-                  <td class="py-2.5 px-3">
+-                    Random Forest (Tuned)
+-                    <span class="ml-1.5 inline-block px-1.5 py-0.5 text-[9px] font-mono uppercase rounded bg-indigo-700 text-white align-middle">Winner</span>
+-                  </td>
+-                  <td class="py-2.5 px-3 text-indigo-800 dark:text-indigo-300">Bagging (Pre-Pruned)</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9836</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-indigo-800 dark:text-indigo-300">0.9763</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-emerald-700 dark:text-emerald-400">0.73%</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-indigo-800 dark:text-indigo-300">0.9749 ± 0.0011</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.93</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">97.97%</td>
+-                </tr>
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-3 font-medium">HistGradientBoosting</td>
+-                  <td class="py-2.5 px-3 text-slate-500 dark:text-slate-400">Boosting Ensemble</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9805</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9746</td>
+-                  <td class="py-2.5 px-3 text-center font-mono text-emerald-700 dark:text-emerald-400">0.59%</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.9730 ± 0.0009</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">0.93</td>
+-                  <td class="py-2.5 px-3 text-center font-mono">97.81%</td>
+-                </tr>
+-              </tbody>
+-            </table>
+-          </div>
+-
+-          <!-- FIGURE 2: Interactive Benchmark & 5-Fold CV Consistency -->
+-          <figure class="my-8 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-5">
+-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+-              <p class="font-sans text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+-                Figure 2 — Interactive Model Benchmark &amp; 5-Fold CV Stability
+-              </p>
+-              <div class="no-print inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 font-sans text-xs">
+-                <button id="fig2-btn-bar" onclick="switchFig2('bar')" class="px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer">
+-                  Performance Comparison
+-                </button>
+-                <button id="fig2-btn-cv" onclick="switchFig2('cv')" class="px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+-                  Fold-by-Fold CV
+-                </button>
+-              </div>
+-            </div>
+-            <div class="relative h-72 w-full">
+-              <canvas id="benchmarkChart"></canvas>
+-            </div>
+-            <figcaption class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 font-sans text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+-              <strong class="text-slate-900 dark:text-slate-200">Figure 2. Cross-Family Performance &amp; Fold Consistency.</strong> Toggle between (a) grouped Train, Test, and 5-Fold CV Macro F1 scores and (b) fold-by-fold trajectories across all 5 stratified folds, confirming that Tuned Random Forest outperforms both competitors on every individual fold.
+-            </figcaption>
+-          </figure>
+-
+-          <!-- FIGURE 3: Interactive Learning Curves -->
+-          <figure class="my-8 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-5">
+-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+-              <div class="no-print inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 font-sans text-xs">
+-                <button id="lc-btn-rf" onclick="setLearningCurveModel('rf')" class="px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer">
+-                  Tuned Random Forest
+-                </button>
+-                <button id="lc-btn-hgb" onclick="setLearningCurveModel('hgb')" class="px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+-                  HistGradientBoosting
+-                </button>
+-              </div>
+-
+-              <button id="lc-axis-toggle" onclick="toggleLearningCurveAxis()" type="button"
+-                class="no-print inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-medium border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer">
+-                <span>Y-Axis:</span>
+-                <span id="lc-axis-label" class="font-bold">Zoomed (0.965–1.00)</span>
+-              </button>
+-            </div>
+-            <div class="relative h-72 w-full">
+-              <canvas id="learningCurveChart"></canvas>
+-            </div>
+-            <figcaption class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 font-sans text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+-              <strong class="text-slate-900 dark:text-slate-200">Figure 3. Learning Curve Convergence Analysis.</strong> Evaluated across 5 training sizes (6,400 to 64,000 samples). Switching to the <em>Context Axis (0.90–1.00)</em> demonstrates that the apparent visual separation under a zoomed vertical axis represents a negligible generalization gap (&lt;0.85%) with steadily improving validation scores.
+-            </figcaption>
+-          </figure>
+-
+-          <!-- FIGURE 4: Interactive Confusion Matrix Heatmap Explorer -->
+-          <figure class="my-8 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-5">
+-            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+-              <div class="no-print inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 font-sans text-xs">
+-                <button id="cm-btn-rf" onclick="setConfusionModel('rf')" class="px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer">
+-                  Tuned Random Forest (Winner)
+-                </button>
+-                <button id="cm-btn-hgb" onclick="setConfusionModel('hgb')" class="px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+-                  HistGradientBoosting
+-                </button>
+-              </div>
+-
+-              <button id="cm-mode-toggle" onclick="toggleConfusionMode()" type="button"
+-                class="no-print inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer">
+-                <span>Display:</span>
+-                <span id="cm-mode-label" class="font-bold text-indigo-700 dark:text-indigo-300">Raw Counts</span>
+-              </button>
+-            </div>
+-
+-            <div id="cm-container" class="overflow-x-auto">
+-              <!-- Populated dynamically via JS -->
+-            </div>
+-
+-            <figcaption class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 font-sans text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+-              <strong class="text-slate-900 dark:text-slate-200">Figure 4. Interactive Confusion Matrix Explorer (N = 20,000 Test Objects).</strong> Compare Tuned Random Forest against HistGradientBoosting in raw object counts or row-normalized recall percentages. Tuned Random Forest misclassifies only 2 of 4,319 stars, whereas HistGradientBoosting detects 9 additional quasars (3,541 vs. 3,532).
+-            </figcaption>
+-          </figure>
+-
+-          <!-- TABLE 2: Per-Class Correct Classifications Across All 3 Families -->
+-          <div class="my-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/80">
+-            <div class="px-4 py-2.5 bg-slate-100 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 font-sans text-xs font-semibold text-slate-700 dark:text-slate-200">
+-              Table 2. Per-Class Correct Classifications &amp; Error Trade-Offs on Unseen Test Set (20,000 Objects)
+-            </div>
+-            <table class="w-full text-left border-collapse font-sans text-xs">
+-              <thead>
+-                <tr class="bg-slate-900 dark:bg-slate-950 text-white">
+-                  <th class="py-2.5 px-4 font-semibold">True Class (Support)</th>
+-                  <th class="py-2.5 px-4 font-semibold text-center">Logistic Regression</th>
+-                  <th class="py-2.5 px-4 font-semibold text-center">Random Forest (Tuned)</th>
+-                  <th class="py-2.5 px-4 font-semibold text-center">HistGradientBoosting</th>
+-                </tr>
+-              </thead>
+-              <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-4 font-semibold">GALAXY <span class="font-mono font-normal text-slate-400">(11,889)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono">11,483 <span class="text-[10px] text-slate-400">(233 as STAR)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono font-bold text-indigo-800 dark:text-indigo-300">11,744</td>
+-                  <td class="py-2.5 px-4 text-center font-mono">11,722</td>
+-                </tr>
+-                <tr class="bg-slate-50/70 dark:bg-slate-800/30">
+-                  <td class="py-2.5 px-4 font-semibold">QSO <span class="font-mono font-normal text-slate-400">(3,792)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono">3,354 <span class="text-[10px] text-rose-500">(435 as GALAXY)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono">3,532 <span class="text-[10px] text-emerald-600 dark:text-emerald-400">(−40% err)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono font-bold text-purple-700 dark:text-purple-300">3,541 <span class="text-[10px] font-normal">(+9 QSOs)</span></td>
+-                </tr>
+-                <tr class="bg-white dark:bg-slate-900/40">
+-                  <td class="py-2.5 px-4 font-semibold">STAR <span class="font-mono font-normal text-slate-400">(4,319)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono font-bold">4,318</td>
+-                  <td class="py-2.5 px-4 text-center font-mono">4,317 <span class="text-[10px] text-slate-400">(2 err)</span></td>
+-                  <td class="py-2.5 px-4 text-center font-mono">4,298 <span class="text-[10px] text-slate-400">(21 err)</span></td>
+-                </tr>
+-                <tr class="bg-indigo-50/70 dark:bg-indigo-950/40 font-bold text-slate-900 dark:text-white">
+-                  <td class="py-2.5 px-4">Total Correct (20,000)</td>
+-                  <td class="py-2.5 px-4 text-center font-mono">19,155 (95.78%)</td>
+-                  <td class="py-2.5 px-4 text-center font-mono text-indigo-800 dark:text-indigo-300">19,593 (97.97%)</td>
+-                  <td class="py-2.5 px-4 text-center font-mono">19,561 (97.81%)</td>
+-                </tr>
+-              </tbody>
+-            </table>
+-          </div>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 5: INTERPRETABILITY & FEATURE IMPORTANCE -->
+-        <!-- ================================================================ -->
+-        <section id="sec-5" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">5.</span>
+-            Model Interpretability &amp; Feature Importance Analysis
+-          </h2>
+-          <p class="mb-5">
+-            To audit the physical validity of the winning <strong>Tuned Random Forest</strong> classifier, we extracted impurity-based (Mean Decrease in Impurity) feature importances across all 10 input variables, color-coded by feature group in Figure 5.
+-          </p>
+-
+-          <!-- FIGURE 5: Feature Importance Horizontal Bar Chart -->
+-          <figure class="my-8 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-5">
+-            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+-              <p class="font-sans text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+-                Figure 5 — Impurity-Based Feature Importance (Tuned Random Forest)
+-              </p>
+-              <div class="flex flex-wrap items-center gap-3 font-sans text-[11px]">
+-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-700 dark:bg-indigo-400"></span>Spectroscopic (55.6%)</span>
+-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-600 dark:bg-amber-400"></span>Survey Metadata (32.7%)</span>
+-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-600 dark:bg-sky-400"></span>Photometric Bands (11.6%)</span>
+-              </div>
+-            </div>
+-            <div class="relative h-80 w-full">
+-              <canvas id="featureImportanceChart"></canvas>
+-            </div>
+-            <figcaption class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 font-sans text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+-              <strong class="text-slate-900 dark:text-slate-200">Figure 5. Feature Importance Hierarchy.</strong> Spectroscopic <span class="font-mono">redshift</span> accounts for 55.6% of total split gain, followed by observation metadata (<span class="font-mono">MJD, alpha, plate, delta</span>: 32.7% combined) and the five optical magnitudes (<span class="font-mono">z, g, i, r, u</span>: 11.6% combined).
+-            </figcaption>
+-          </figure>
+-
+-          <!-- Two Structured Analytical Panels -->
+-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-6">
+-            <div class="callout-box rounded-xl p-5 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60">
+-              <h3 class="font-sans text-xs font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-300 mb-2">
+-                5.1 Astrophysical Validation
+-              </h3>
+-              <p class="!text-sm !leading-relaxed !text-left text-slate-700 dark:text-slate-300">
+-                Spectroscopic <strong>redshift (0.556)</strong> dominates decision splits, directly mirroring cosmological distance scaling: Milky Way stars exhibit near-zero redshift (<span class="font-mono text-xs">z ≈ 0</span>), galaxies occupy intermediate redshifts, and distant quasars exhibit high cosmological redshifts.
+-              </p>
+-            </div>
+-
+-            <div class="callout-box rounded-xl p-5 bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60">
+-              <h3 class="font-sans text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 mb-2">
+-                5.2 Methodological Caveat (SDSS Targeting Bias)
+-              </h3>
+-              <p class="!text-sm !leading-relaxed !text-left text-slate-700 dark:text-slate-300">
+-                Survey metadata (<span class="font-mono text-xs">MJD</span>: 11.6%, <span class="font-mono text-xs">alpha</span>: 11.0%, <span class="font-mono text-xs">plate</span>: 5.6%, <span class="font-mono text-xs">delta</span>: 4.5%) accounts for <strong>32.7%</strong> combined importance because SDSS dedicates specific telescope plates, nights, and sky sectors to targeted quasar and stellar sub-surveys.
+-              </p>
+-            </div>
+-          </div>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- SECTION 6: LIMITATIONS, FUTURE WORK & CONCLUSION -->
+-        <!-- ================================================================ -->
+-        <section id="sec-6" class="mb-12 scroll-mt-20">
+-          <h2 class="font-serif text-xl sm:text-2xl font-bold text-slate-900 dark:text-white pb-2 mb-4 border-b border-slate-200 dark:border-slate-800 flex items-baseline gap-2.5">
+-            <span class="font-mono text-base text-indigo-700 dark:text-indigo-400">6.</span>
+-            Limitations, Future Work &amp; Conclusion
+-          </h2>
+-
+-          <!-- 3 Structured Future Work Cards -->
+-          <div class="future-grid grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+-            <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70">
+-              <span class="font-mono text-xs font-bold text-indigo-700 dark:text-indigo-400">01 / GENERALIZATION</span>
+-              <h3 class="font-sans text-sm font-bold text-slate-900 dark:text-white mt-1 mb-1.5">Purely Physical Benchmark</h3>
+-              <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-400">
+-                Retrain ensembles excluding SDSS metadata (<span class="font-mono">plate, MJD, alpha, delta</span>) to quantify pure photometric-spectroscopic transferability across external telescopes.
+-              </p>
+-            </div>
+-
+-            <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70">
+-              <span class="font-mono text-xs font-bold text-sky-700 dark:text-sky-400">02 / FEATURE ENGINEERING</span>
+-              <h3 class="font-sans text-sm font-bold text-slate-900 dark:text-white mt-1 mb-1.5">Astrophysical Color Indices</h3>
+-              <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-400">
+-                Engineer explicit optical color indices (<span class="font-mono">u−g, g−r, r−i, i−z</span>) to expose blackbody temperature and spectral energy distribution slopes directly to decision splits.
+-              </p>
+-            </div>
+-
+-            <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70">
+-              <span class="font-mono text-xs font-bold text-amber-700 dark:text-amber-400">03 / DEPLOYMENT</span>
+-              <h3 class="font-sans text-sm font-bold text-slate-900 dark:text-white mt-1 mb-1.5">QSO Threshold Calibration</h3>
+-              <p class="!text-xs !leading-relaxed !text-left text-slate-600 dark:text-slate-400">
+-                Apply probability calibration and class-specific decision thresholds to further optimize quasar recall in high-priority deep-sky spectroscopic follow-up campaigns.
+-              </p>
+-            </div>
+-          </div>
+-
+-          <h3 class="font-sans text-sm font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-300 mb-2">
+-            Concluding Remarks
+-          </h3>
+-          <p>
+-            This study establishes that non-linear tree ensembles decisively outperform linear classifiers in automated SDSS spectral classification, elevating Macro F1 by ~2.5% and cutting quasar–galaxy boundary errors by 40%. Following systematic pre-pruning regularization (<span class="font-mono text-sm">max_depth=20, min_samples_leaf=5</span>), the <strong>Tuned Random Forest</strong> is selected as the final production model—delivering the highest unseen <strong>Test Macro F1 (0.9763)</strong>, strongest <strong>5-Fold CV stability (0.9749 ± 0.0011)</strong>, a tightly controlled <strong>0.73%</strong> generalization gap, and <strong>19,593 / 20,000 (97.97%)</strong> accurate celestial classifications.
+-          </p>
+-        </section>
+-
+-        <!-- ================================================================ -->
+-        <!-- REFERENCES -->
+-        <!-- ================================================================ -->
+-        <section id="references" class="pt-6 border-t border-slate-200 dark:border-slate-800 scroll-mt-20">
+-          <h2 class="font-serif text-lg font-bold text-slate-900 dark:text-white mb-4">References</h2>
+-          <ol class="space-y-2 font-sans text-xs sm:text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed pl-1">
+-            <li><span class="font-mono font-semibold text-indigo-700 dark:text-indigo-400 mr-1.5">[1]</span> York, D. G., et al. (2000). The Sloan Digital Sky Survey: Technical Summary. <em>The Astronomical Journal</em>, 120(3), 1579–1587.</li>
+-            <li><span class="font-mono font-semibold text-indigo-700 dark:text-indigo-400 mr-1.5">[2]</span> Breiman, L. (2001). Random Forests. <em>Machine Learning</em>, 45(1), 5–32.</li>
+-            <li><span class="font-mono font-semibold text-indigo-700 dark:text-indigo-400 mr-1.5">[3]</span> Friedman, J. H. (2001). Greedy Function Approximation: A Gradient Boosting Machine. <em>Annals of Statistics</em>, 29(5), 1189–1232.</li>
+-            <li><span class="font-mono font-semibold text-indigo-700 dark:text-indigo-400 mr-1.5">[4]</span> Pedregosa, F., et al. (2011). Scikit-learn: Machine Learning in Python. <em>Journal of Machine Learning Research</em>, 12, 2825–2830.</li>
+-          </ol>
+-        </section>
+-
+-        <!-- Paper Footer -->
+-        <footer class="mt-10 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-400 dark:text-slate-500">
+-          <span>Yousef Mohamed Magdy • ID: 42511126 • Section A4</span>
+-          <span>Faculty of AI — Delta University for Science and Technology</span>
+-        </footer>
+-
+-      </article>
+-    </main>
+-  </div>
+-
+-  <!-- ==================================================================== -->
+-  <!-- INTERACTIVE JAVASCRIPT (CHARTS, THEME, CONFUSION MATRIX, SCROLL SPY) -->
+-  <!-- ==================================================================== -->
+-  <script>
+-    // --- State Management ---
+-    let fig2Mode = 'bar'; // 'bar' | 'cv'
+-    let lcModel = 'rf';   // 'rf' | 'hgb'
+-    let lcZoomed = true;  // true (0.965-1.00) | false (0.90-1.00)
+-    let cmModel = 'rf';   // 'rf' | 'hgb'
+-    let cmPercent = false;
+-
+-    const charts = {};
+-
+-    // Helper: Theme-aware colors for Chart.js
+-    function getThemeColors() {
+-      const isDark = document.documentElement.classList.contains('dark');
+-      return {
+-        text: isDark ? '#CBD5E1' : '#334155',
+-        muted: isDark ? '#94A3B8' : '#64748B',
+-        grid: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.08)',
+-        tooltipBg: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.92)',
+-      };
+-    }
+-
+-    // --- 1. Figure 1: Class Distribution Doughnut ---
+-    function initClassDistChart() {
+-      const ctx = document.getElementById('classDistChart').getContext('2d');
+-      const tc = getThemeColors();
+-      charts.classDist = new Chart(ctx, {
+-        type: 'doughnut',
+-        data: {
+-          labels: ['GALAXY (59.4%)', 'STAR (21.6%)', 'QSO (19.0%)'],
+-          datasets: [{
+-            data: [59445, 21594, 18961],
+-            backgroundColor: ['#0284C7', '#D97706', '#7C3AED'],
+-            borderColor: 'transparent',
+-            borderWidth: 2,
+-            hoverOffset: 6
+-          }]
+-        },
+-        options: {
+-          responsive: true,
+-          maintainAspectRatio: false,
+-          cutout: '62%',
+-          plugins: {
+-            legend: {
+-              position: 'bottom',
+-              labels: { color: tc.text, font: { family: 'Inter', size: 11 }, padding: 12, usePointStyle: true }
+-            },
+-            tooltip: {
+-              backgroundColor: tc.tooltipBg,
+-              titleFont: { family: 'Inter', size: 12 },
+-              bodyFont: { family: 'JetBrains Mono', size: 11 }
+-            }
+-          }
+-        }
+-      });
+-    }
+-
+-    // --- 2. Figure 2: Benchmark & 5-Fold CV Chart ---
+-    function renderFig2() {
+-      const ctx = document.getElementById('benchmarkChart').getContext('2d');
+-      const tc = getThemeColors();
+-      if (charts.benchmark) charts.benchmark.destroy();
+-
+-      if (fig2Mode === 'bar') {
+-        charts.benchmark = new Chart(ctx, {
+-          type: 'bar',
+-          data: {
+-            labels: ['Logistic Regression', 'Random Forest (Tuned)', 'HistGradientBoosting'],
+-            datasets: [
+-              { label: 'Train Macro F1', data: [0.9485, 0.9836, 0.9805], backgroundColor: 'rgba(100, 116, 139, 0.55)', borderRadius: 5 },
+-              { label: 'Test Macro F1', data: [0.9515, 0.9763, 0.9746], backgroundColor: '#4338CA', borderRadius: 5 },
+-              { label: '5-Fold CV Mean', data: [0.9479, 0.9749, 0.9730], backgroundColor: '#0284C7', borderRadius: 5 }
+-            ]
+-          },
+-          options: {
+-            responsive: true,
+-            maintainAspectRatio: false,
+-            scales: {
+-              y: {
+-                min: 0.93, max: 0.995,
+-                grid: { color: tc.grid },
+-                ticks: { color: tc.muted, font: { family: 'JetBrains Mono', size: 11 } }
+-              },
+-              x: {
+-                grid: { display: false },
+-                ticks: { color: tc.text, font: { family: 'Inter', size: 11, weight: '600' } }
+-              }
+-            },
+-            plugins: {
+-              legend: { labels: { color: tc.text, font: { family: 'Inter', size: 11 }, usePointStyle: true } },
+-              tooltip: { backgroundColor: tc.tooltipBg, bodyFont: { family: 'JetBrains Mono', size: 11 } }
+-            }
+-          }
+-        });
+-      } else {
+-        charts.benchmark = new Chart(ctx, {
+-          type: 'line',
+-          data: {
+-            labels: ['Fold 1', 'Fold 2', 'Fold 3', 'Fold 4', 'Fold 5'],
+-            datasets: [
+-              { label: 'Tuned Random Forest (0.9749 ± 0.0011)', data: [0.9749, 0.9759, 0.9758, 0.9727, 0.9752], borderColor: '#4338CA', backgroundColor: '#4338CA', borderWidth: 2.5, tension: 0.25, pointRadius: 4.5 },
+-              { label: 'HistGradientBoosting (0.9730 ± 0.0009)', data: [0.9732, 0.9737, 0.9736, 0.9714, 0.9733], borderColor: '#9333EA', backgroundColor: '#9333EA', borderWidth: 2.5, tension: 0.25, pointRadius: 4.5 },
+-              { label: 'Logistic Regression (0.9479 ± 0.0015)', data: [0.9495, 0.9472, 0.9495, 0.9457, 0.9476], borderColor: '#64748B', backgroundColor: '#64748B', borderWidth: 2, borderDash: [5, 4], tension: 0.25, pointRadius: 4 }
+-            ]
+-          },
+-          options: {
+-            responsive: true,
+-            maintainAspectRatio: false,
+-            scales: {
+-              y: {
+-                min: 0.94, max: 0.98,
+-                grid: { color: tc.grid },
+-                ticks: { color: tc.muted, font: { family: 'JetBrains Mono', size: 11 } }
+-              },
+-              x: {
+-                grid: { color: tc.grid },
+-                ticks: { color: tc.text, font: { family: 'JetBrains Mono', size: 11 } }
+-              }
+-            },
+-            plugins: {
+-              legend: { labels: { color: tc.text, font: { family: 'Inter', size: 11 }, usePointStyle: true } },
+-              tooltip: { backgroundColor: tc.tooltipBg, bodyFont: { family: 'JetBrains Mono', size: 11 } }
+-            }
+-          }
+-        });
+-      }
+-    }
+-
+-    function switchFig2(mode) {
+-      fig2Mode = mode;
+-      const barBtn = document.getElementById('fig2-btn-bar');
+-      const cvBtn = document.getElementById('fig2-btn-cv');
+-      const activeCls = 'px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer';
+-      const inactiveCls = 'px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+-      barBtn.className = mode === 'bar' ? activeCls : inactiveCls;
+-      cvBtn.className = mode === 'cv' ? activeCls : inactiveCls;
+-      renderFig2();
+-    }
+-
+-    // --- 3. Figure 3: Interactive Learning Curves ---
+-    const lcData = {
+-      rf: {
+-        train: [0.9785, 0.9827, 0.9828, 0.9829, 0.9832],
+-        test:  [0.9683, 0.9713, 0.9730, 0.9740, 0.9750],
+-        colorTrain: '#0284C7',
+-        colorTest: '#D97706'
+-      },
+-      hgb: {
+-        train: [1.0000, 0.9934, 0.9863, 0.9841, 0.9813],
+-        test:  [0.9680, 0.9727, 0.9732, 0.9729, 0.9731],
+-        colorTrain: '#4338CA',
+-        colorTest: '#EA580C'
+-      }
+-    };
+-
+-    function renderLearningCurve() {
+-      const ctx = document.getElementById('learningCurveChart').getContext('2d');
+-      const tc = getThemeColors();
+-      const d = lcData[lcModel];
+-      if (charts.lc) charts.lc.destroy();
+-
+-      charts.lc = new Chart(ctx, {
+-        type: 'line',
+-        data: {
+-          labels: ['6,400', '20,800', '35,200', '49,600', '64,000'],
+-          datasets: [
+-            { label: 'Training Macro F1', data: d.train, borderColor: d.colorTrain, backgroundColor: d.colorTrain + '22', fill: false, borderWidth: 2.5, tension: 0.25, pointRadius: 4.5 },
+-            { label: '5-Fold Validation Macro F1', data: d.test, borderColor: d.colorTest, backgroundColor: d.colorTest + '22', fill: false, borderWidth: 2.5, tension: 0.25, pointRadius: 4.5 }
+-          ]
+-        },
+-        options: {
+-          responsive: true,
+-          maintainAspectRatio: false,
+-          scales: {
+-            y: {
+-              min: lcZoomed ? 0.965 : 0.90,
+-              max: 1.002,
+-              grid: { color: tc.grid },
+-              ticks: { color: tc.muted, font: { family: 'JetBrains Mono', size: 11 } },
+-              title: { display: true, text: 'Macro F1-Score', color: tc.muted, font: { family: 'Inter', size: 11 } }
+-            },
+-            x: {
+-              grid: { color: tc.grid },
+-              ticks: { color: tc.text, font: { family: 'JetBrains Mono', size: 11 } },
+-              title: { display: true, text: 'Training Set Size (Samples)', color: tc.muted, font: { family: 'Inter', size: 11 } }
+-            }
+-          },
+-          plugins: {
+-            legend: { labels: { color: tc.text, font: { family: 'Inter', size: 11 }, usePointStyle: true } },
+-            tooltip: { backgroundColor: tc.tooltipBg, bodyFont: { family: 'JetBrains Mono', size: 11 } }
+-          }
+-        }
+-      });
+-    }
+-
+-    function setLearningCurveModel(model) {
+-      lcModel = model;
+-      const activeCls = 'px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer';
+-      const inactiveCls = 'px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+-      document.getElementById('lc-btn-rf').className = model === 'rf' ? activeCls : inactiveCls;
+-      document.getElementById('lc-btn-hgb').className = model === 'hgb' ? activeCls : inactiveCls;
+-      renderLearningCurve();
+-    }
+-
+-    function toggleLearningCurveAxis() {
+-      lcZoomed = !lcZoomed;
+-      document.getElementById('lc-axis-label').textContent = lcZoomed ? 'Zoomed (0.965–1.00)' : 'Context (0.90–1.00)';
+-      renderLearningCurve();
+-    }
+-
+-    // --- 4. Figure 4: Interactive Confusion Matrix Heatmap ---
+-    const cmData = {
+-      rf: {
+-        matrix: [[11744, 120, 25], [260, 3532, 0], [2, 0, 4317]],
+-        metrics: [
+-          { cls: 'GALAXY', p: '0.98', r: '0.99', f1: '0.98', sup: '11,889' },
+-          { cls: 'QSO',    p: '0.97', r: '0.93', f1: '0.95', sup: '3,792' },
+-          { cls: 'STAR',   p: '0.99', r: '1.00', f1: '1.00', sup: '4,319' }
+-        ],
+-        totalCorrect: '19,593 / 20,000 (97.97%)'
+-      },
+-      hgb: {
+-        matrix: [[11722, 127, 40], [250, 3541, 1], [21, 0, 4298]],
+-        metrics: [
+-          { cls: 'GALAXY', p: '0.98', r: '0.99', f1: '0.98', sup: '11,889' },
+-          { cls: 'QSO',    p: '0.97', r: '0.93', f1: '0.95', sup: '3,792' },
+-          { cls: 'STAR',   p: '0.99', r: '1.00', f1: '0.99', sup: '4,319' }
+-        ],
+-        totalCorrect: '19,561 / 20,000 (97.81%)'
+-      }
+-    };
+-
+-    function renderConfusionMatrix() {
+-      const container = document.getElementById('cm-container');
+-      const d = cmData[cmModel];
+-      const labels = ['GALAXY', 'QSO', 'STAR'];
+-
+-      let html = `
+-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+-          <div class="lg:col-span-7">
+-            <div class="grid grid-cols-4 gap-1.5 font-mono text-xs text-center">
+-              <div class="flex items-end justify-end p-2 text-[10px] font-sans font-semibold text-slate-400">True \\ Pred</div>
+-              ${labels.map(l => `<div class="p-2 font-bold text-slate-700 dark:text-slate-200">${l}</div>`).join('')}
+-      `;
+-
+-      d.matrix.forEach((row, i) => {
+-        const rowSum = row.reduce((a, b) => a + b, 0);
+-        html += `<div class="flex items-center justify-end pr-3 font-bold text-slate-700 dark:text-slate-200">${labels[i]}</div>`;
+-        row.forEach((val, j) => {
+-          const pct = (val / rowSum) * 100;
+-          const isDiag = i === j;
+-          const bgStyle = isDiag
+-            ? `background-color: rgba(67, 56, 202, ${Math.max(0.25, pct / 100 * 0.92)}); color: #FFFFFF;`
+-            : (val > 0 ? `background-color: rgba(225, 29, 72, ${Math.min(0.45, Math.max(0.08, pct / 18))});` : `background-color: rgba(148, 163, 184, 0.08);`);
+-          const displayVal = cmPercent ? `${pct.toFixed(2)}%` : val.toLocaleString();
+-          const subVal = cmPercent ? `${val.toLocaleString()}` : `${pct.toFixed(1)}%`;
+-
+-          html += `
+-            <div class="cm-cell rounded-lg p-3 border border-slate-200/60 dark:border-slate-700/60 flex flex-col items-center justify-center" style="${bgStyle}">
+-              <span class="text-sm sm:text-base font-bold ${isDiag ? 'text-white' : 'text-slate-800 dark:text-slate-100'}">${displayVal}</span>
+-              <span class="text-[10px] ${isDiag ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}">${subVal}</span>
+-            </div>
+-          `;
+-        });
+-      });
+-
+-      html += `
+-            </div>
+-          </div>
+-          <div class="lg:col-span-5">
+-            <div class="rounded-lg border border-slate-200 dark:border-slate-700/80 overflow-hidden bg-white dark:bg-slate-900/60">
+-              <table class="w-full text-center font-mono text-xs">
+-                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-sans text-[11px]">
+-                  <tr><th class="py-2 px-2 text-left">Class</th><th class="py-2 px-2">Prec</th><th class="py-2 px-2">Rec</th><th class="py-2 px-2">F1</th></tr>
+-                </thead>
+-                <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
+-                  ${d.metrics.map(m => `
+-                    <tr>
+-                      <td class="py-2 px-2 text-left font-bold">${m.cls}</td>
+-                      <td class="py-2 px-2">${m.p}</td>
+-                      <td class="py-2 px-2">${m.r}</td>
+-                      <td class="py-2 px-2 font-bold text-indigo-700 dark:text-indigo-300">${m.f1}</td>
+-                    </tr>
+-                  `).join('')}
+-                </tbody>
+-              </table>
+-              <div class="px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-700 font-mono text-[11px] text-center text-slate-600 dark:text-slate-300">
+-                Correct: <strong class="text-indigo-800 dark:text-indigo-300">${d.totalCorrect}</strong>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      `;
+-      container.innerHTML = html;
+-    }
+-
+-    function setConfusionModel(model) {
+-      cmModel = model;
+-      const activeCls = 'px-3 py-1 rounded-md font-semibold bg-white dark:bg-slate-700 text-indigo-900 dark:text-white shadow-sm transition cursor-pointer';
+-      const inactiveCls = 'px-3 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+-      document.getElementById('cm-btn-rf').className = model === 'rf' ? activeCls : inactiveCls;
+-      document.getElementById('cm-btn-hgb').className = model === 'hgb' ? activeCls : inactiveCls;
+-      renderConfusionMatrix();
+-    }
+-
+-    function toggleConfusionMode() {
+-      cmPercent = !cmPercent;
+-      document.getElementById('cm-mode-label').textContent = cmPercent ? 'Row Recall %' : 'Raw Counts';
+-      renderConfusionMatrix();
+-    }
+-
+-    // --- 5. Figure 5: Feature Importance Horizontal Bar Chart ---
+-    function initFeatureImportanceChart() {
+-      const ctx = document.getElementById('featureImportanceChart').getContext('2d');
+-      const tc = getThemeColors();
+-      const labels = ['redshift', 'MJD', 'alpha', 'plate', 'delta', 'z', 'g', 'i', 'r', 'u'];
+-      const values = [0.556, 0.116, 0.110, 0.056, 0.045, 0.033, 0.028, 0.021, 0.020, 0.014];
+-      const colors = [
+-        '#4338CA', // redshift (Spectroscopic)
+-        '#D97706', '#D97706', '#D97706', '#D97706', // Metadata
+-        '#0284C7', '#0284C7', '#0284C7', '#0284C7', '#0284C7' // Photometric
+-      ];
+-
+-      charts.fi = new Chart(ctx, {
+-        type: 'bar',
+-        data: {
+-          labels,
+-          datasets: [{
+-            label: 'Importance Score',
+-            data: values,
+-            backgroundColor: colors,
+-            borderRadius: 5,
+-            barPercentage: 0.72
+-          }]
+-        },
+-        options: {
+-          indexAxis: 'y',
+-          responsive: true,
+-          maintainAspectRatio: false,
+-          scales: {
+-            x: {
+-              min: 0, max: 0.62,
+-              grid: { color: tc.grid },
+-              ticks: {
+-                color: tc.muted,
+-                font: { family: 'JetBrains Mono', size: 11 },
+-                callback: v => (v * 100).toFixed(0) + '%'
+-              },
+-              title: { display: true, text: 'Mean Decrease in Impurity (%)', color: tc.muted, font: { family: 'Inter', size: 11 } }
+-            },
+-            y: {
+-              grid: { display: false },
+-              ticks: { color: tc.text, font: { family: 'JetBrains Mono', size: 12, weight: '600' } }
+-            }
+-          },
+-          plugins: {
+-            legend: { display: false },
+-            tooltip: {
+-              backgroundColor: tc.tooltipBg,
+-              bodyFont: { family: 'JetBrains Mono', size: 11 },
+-              callbacks: {
+-                label: ctx => ` Importance: ${(ctx.raw * 100).toFixed(1)}% (${ctx.raw.toFixed(3)})`
+-              }
+-            }
+-          }
+-        }
+-      });
+-    }
+-
+-    // --- Theme Toggle & Chart Re-Sync ---
+-    function updateAllChartsTheme() {
+-      if (charts.classDist) charts.classDist.destroy();
+-      if (charts.fi) charts.fi.destroy();
+-      initClassDistChart();
+-      renderFig2();
+-      renderLearningCurve();
+-      initFeatureImportanceChart();
+-    }
+-
+-    const themeToggleBtn = document.getElementById('theme-toggle');
+-    themeToggleBtn.addEventListener('click', () => {
+-      const isDark = document.documentElement.classList.toggle('dark');
+-      document.getElementById('theme-icon').textContent = isDark ? '☀️' : '🌙';
+-      document.getElementById('theme-label').textContent = isDark ? 'Journal Light' : 'Observatory Dark';
+-      updateAllChartsTheme();
+-    });
+-
+-    // --- Reading Progress Bar & TOC Scroll-Spy ---
+-    window.addEventListener('scroll', () => {
+-      const scrollTop = window.scrollY;
+-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+-      const pct = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+-      document.getElementById('reading-progress').style.width = `${pct}%`;
+-
+-      const sections = ['abstract', 'sec-1', 'sec-2', 'sec-3', 'sec-4', 'sec-5', 'sec-6', 'references'];
+-      let current = 'abstract';
+-      for (const id of sections) {
+-        const el = document.getElementById(id);
+-        if (el && el.getBoundingClientRect().top <= 140) {
+-          current = id;
+-        }
+-      }
+-      document.querySelectorAll('#toc-nav .toc-link').forEach(link => {
+-        link.classList.toggle('active', link.getAttribute('href') === `#${current}`);
+-      });
+-    });
+-
+-    // --- Initialize Everything on Window Load ---
+-    window.onload = function () {
+-      initClassDistChart();
+-      renderFig2();
+-      renderLearningCurve();
+-      renderConfusionMatrix();
+-      initFeatureImportanceChart();
+-    };
+-  </script>
+-</body>
+-</html>
+\ No newline at end of file
+diff --git a/src/__init__.py b/src/__init__.py
+index e69de29..4a94b5c 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -0,0 +1,10 @@
++"""Reusable pieces of the SDSS stellar classification pipeline.
++
++Only preprocessing lives here for now: cleaning, colour indices, and the
++stratified split. The app and the training script both import it.
++"""
++
++from .preprocessing import FEATURES, clean_and_engineer_features, load_raw, prepare_data_splits
++
++__all__ = ["FEATURES", "load_raw", "clean_and_engineer_features", "prepare_data_splits"]
++__version__ = "1.0.0"
+diff --git a/src/astrophysics.py b/src/astrophysics.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/src/custom_model.py b/src/custom_model.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/src/preprocessing.py b/src/preprocessing.py
+index 3544292..1bf7df1 100644
+--- a/src/preprocessing.py
++++ b/src/preprocessing.py
+@@ -1,50 +1,103 @@
+-import numpy as np
++"""Cleaning and feature engineering for the SDSS DR17 catalogue.
++
++The pipeline is deliberately small: drop the fault rows, replace the survey
++bookkeeping with colour indices, then split and scale. Everything downstream
++(notebooks, scripts/train.py, the app) uses the same ten columns in the same
++order, and that order is written to models/feature_names.joblib at training
++time.
++"""
++
++from __future__ import annotations
++
+ import pandas as pd
+ from sklearn.model_selection import train_test_split
+-from sklearn.preprocessing import StandardScaler, LabelEncoder
++from sklearn.preprocessing import LabelEncoder, StandardScaler
++
++DATA_PATH = "data/stellar_data.csv"
++
++#: Sentinel SDSS writes into a magnitude column when the measurement failed.
++SENTINEL = -9999
++
++#: The five optical magnitudes.
++BANDS = ["u", "g", "r", "i", "z"]
++
++#: Colour indices built from those bands, in the order they are created.
++COLOUR_INDICES = ["u_g", "g_r", "r_i", "i_z"]
++
++#: The model's inputs, in the order the saved artifacts expect them.
++FEATURES = BANDS + ["redshift"] + COLOUR_INDICES
++
++#: Columns that carry identity or survey bookkeeping rather than physics.
++BOOKKEEPING = [
++    "obj_ID",
++    "run_ID",
++    "rerun_ID",
++    "cam_col",
++    "field_ID",
++    "spec_obj_ID",
++    "plate",
++    "MJD",
++    "fiber_ID",
++    "alpha",
++    "delta",
++]
++
++
++def load_raw(path: str = DATA_PATH) -> pd.DataFrame:
++    """Read the catalogue CSV. See data/README.md for where it comes from."""
++    return pd.read_csv(path)
++
+ 
+-def clean_and_engineer_features(data):
+-    
++def clean_and_engineer_features(data: pd.DataFrame) -> pd.DataFrame:
++    """Drop fault rows, add the four colour indices, drop the bookkeeping.
++
++    Returns a frame with the ten model features plus the ``class`` label.
++    """
+     data = data.copy()
+-    optical_bands = ['u', 'g', 'r', 'i', 'z']
+-    data = data[(data[optical_bands] > -9999).all(axis=1)]
+-    
+-    # Feature Engineering: Create color indices
+-    data['u_g'] = data['u'] - data['g']
+-    data['g_r'] = data['g'] - data['r']
+-    data['r_i'] = data['r'] - data['i']
+-    data['i_z'] = data['i'] - data['z']
+-    
+-    cols_to_drop = [
+-        'obj_ID', 'run_ID', 'rerun_ID', 'cam_col', 'field_ID',
+-        'spec_obj_ID', 'plate', 'MJD', 'fiber_ID', 'alpha', 'delta'
+-        ]
+-    
+-    data = data.drop(columns = cols_to_drop)
+-    
+-    return data
+-
+-def prepare_data_splits(data, test_size = 0.2, random_state = 42):
+-    
+-    X = data.drop(columns = ['class'])
+-    y = data['class']
+-    
++
++    # -9999 is a failed measurement, not a magnitude, so the row is unusable.
++    data = data[(data[BANDS] > SENTINEL).all(axis=1)]
++
++    for left, right in zip(BANDS, BANDS[1:], strict=False):
++        data[f"{left}_{right}"] = data[left] - data[right]
++
++    return data.drop(columns=BOOKKEEPING)
++
++
++def prepare_data_splits(
++    data: pd.DataFrame,
++    test_size: float = 0.2,
++    random_state: int = 42,
++) -> tuple:
++    """Stratified split, then scale on the training half only.
++
++    Returns ``X_train, X_test, y_train, y_test, scaler, label_encoder``.
++    The scaler is fitted on the training rows, never on the test rows.
++    """
++    X = data[FEATURES]
++    y = data["class"]
++
+     label_encoder = LabelEncoder()
+     y_encoded = label_encoder.fit_transform(y)
+-    
+-    X_trin, X_test, Y_train, Y_test = train_test_split(
+-        X, y_encoded, test_size = test_size, 
+-        random_state = random_state, stratify = y_encoded
+-        )
+-    
++
++    X_train, X_test, y_train, y_test = train_test_split(
++        X,
++        y_encoded,
++        test_size=test_size,
++        random_state=random_state,
++        stratify=y_encoded,
++    )
++
+     scaler = StandardScaler()
+-    X_train_scaled = scaler.fit_transform(X_trin)
++    X_train_scaled = scaler.fit_transform(X_train)
+     X_test_scaled = scaler.transform(X_test)
+ 
+-    return X_train_scaled, X_test_scaled, Y_train, Y_test, scaler, label_encoder
++    return X_train_scaled, X_test_scaled, y_train, y_test, scaler, label_encoder
++
+ 
+ if __name__ == "__main__":
+-    raw_data = pd.read_csv("data/stellar_data.csv")
+-    clean_data = clean_and_engineer_features(raw_data)
+-    X_train, X_test, y_train, y_test, scaler, le = prepare_data_splits(clean_data)
+-    print("Clean:", clean_data.shape, "| Train:", X_train.shape, "| Test:", X_test.shape)
+\ No newline at end of file
++    raw = load_raw()
++    clean = clean_and_engineer_features(raw)
++    X_train, X_test, y_train, y_test, _, _ = prepare_data_splits(clean)
++    print(f"raw {raw.shape} -> clean {clean.shape}")
++    print(f"train {X_train.shape}, test {X_test.shape}")
+diff --git a/tests/test_artifacts.py b/tests/test_artifacts.py
+new file mode 100644
+index 0000000..7e31160
+--- /dev/null
++++ b/tests/test_artifacts.py
+@@ -0,0 +1,50 @@
++"""Checks the committed model artifacts match the feature list the code builds.
++
++Skipped when models/*.joblib is absent, which is the case on a fresh clone if
++you choose not to commit the binaries.
++"""
++
++from pathlib import Path
++
++import joblib
++import pandas as pd
++import pytest
++
++from src.preprocessing import FEATURES
++
++MODELS = Path(__file__).resolve().parents[1] / "models"
++ARTIFACTS = ["rf_model.joblib", "scaler.joblib", "label_encoder.joblib", "feature_names.joblib"]
++
++pytestmark = pytest.mark.skipif(
++    not all((MODELS / name).exists() for name in ARTIFACTS),
++    reason="model artifacts are not present",
++)
++
++
++def test_saved_feature_order_matches_the_pipeline():
++    saved = list(joblib.load(MODELS / "feature_names.joblib"))
++    assert saved == FEATURES
++
++
++def test_model_and_scaler_expect_the_same_width():
++    model = joblib.load(MODELS / "rf_model.joblib")
++    scaler = joblib.load(MODELS / "scaler.joblib")
++    assert model.n_features_in_ == len(FEATURES)
++    assert scaler.n_features_in_ == len(FEATURES)
++
++
++def test_one_prediction_runs_end_to_end():
++    model = joblib.load(MODELS / "rf_model.joblib")
++    scaler = joblib.load(MODELS / "scaler.joblib")
++    encoder = joblib.load(MODELS / "label_encoder.joblib")
++
++    row = dict(zip(["u", "g", "r", "i", "z"], [22.1, 20.4, 19.3, 18.9, 18.7], strict=True))
++    row["redshift"] = 0.05
++    row["u_g"] = row["u"] - row["g"]
++    row["g_r"] = row["g"] - row["r"]
++    row["r_i"] = row["r"] - row["i"]
++    row["i_z"] = row["i"] - row["z"]
++
++    vector = scaler.transform(pd.DataFrame([[row[f] for f in FEATURES]], columns=FEATURES))
++    label = encoder.inverse_transform(model.predict(vector))[0]
++    assert label in {"GALAXY", "QSO", "STAR"}
+diff --git a/tests/test_preprocessing.py b/tests/test_preprocessing.py
+new file mode 100644
+index 0000000..e36404c
+--- /dev/null
++++ b/tests/test_preprocessing.py
+@@ -0,0 +1,64 @@
++"""Checks the cleaning and split behave the way the rest of the repo assumes."""
++
++import numpy as np
++import pandas as pd
++import pytest
++
++from src.preprocessing import FEATURES, clean_and_engineer_features, prepare_data_splits
++
++COLUMNS = [
++    "obj_ID", "alpha", "delta", "u", "g", "r", "i", "z",
++    "run_ID", "rerun_ID", "cam_col", "field_ID", "spec_obj_ID",
++    "class", "redshift", "plate", "MJD", "fiber_ID",
++]
++
++
++def make_frame(rows=300, seed=0):
++    rng = np.random.default_rng(seed)
++    data = pd.DataFrame(rng.uniform(10, 25, size=(rows, len(COLUMNS))), columns=COLUMNS)
++    data["class"] = np.tile(["GALAXY", "QSO", "STAR"], rows // 3 + 1)[:rows]
++    data["redshift"] = rng.uniform(0, 2, size=rows)
++    return data
++
++
++def test_fault_rows_are_dropped():
++    data = make_frame(rows=6)
++    data.loc[2, "u"] = -9999
++    data.loc[4, "z"] = -9999
++    assert len(clean_and_engineer_features(data)) == 4
++
++
++def test_colour_indices_are_differences_of_bands():
++    data = make_frame(rows=3)
++    clean = clean_and_engineer_features(data)
++    for left, right in [("u", "g"), ("g", "r"), ("r", "i"), ("i", "z")]:
++        expected = data[f"{left}"] - data[f"{right}"]
++        assert np.allclose(clean[f"{left}_{right}"], expected)
++
++
++def test_only_model_columns_survive():
++    clean = clean_and_engineer_features(make_frame(rows=9))
++    assert set(clean.columns) == set(FEATURES) | {"class"}
++    # Selecting by label puts the columns back in the order the model expects.
++    assert list(clean[FEATURES].columns) == FEATURES
++
++
++def test_split_is_stratified_and_train_only_scaling():
++    X_train, X_test, y_train, y_test, scaler, encoder = prepare_data_splits(
++        clean_and_engineer_features(make_frame(rows=300))
++    )
++    assert X_train.shape == (240, len(FEATURES))
++    assert X_test.shape == (60, len(FEATURES))
++    assert len(y_train) == 240 and len(y_test) == 60
++    assert list(encoder.classes_) == ["GALAXY", "QSO", "STAR"]
++    # The scaler is fitted on the training rows, so they come out centred.
++    assert np.allclose(X_train.mean(axis=0), 0, atol=1e-9)
++    assert not np.allclose(X_test.mean(axis=0), 0, atol=1e-9)
++
++
++def test_split_keeps_class_proportions():
++    _, _, y_train, y_test, _, _ = prepare_data_splits(clean_and_engineer_features(make_frame(rows=300)))
++    for label in (0, 1, 2):
++        in_train = (y_train == label).sum()
++        in_test = (y_test == label).sum()
++        assert pytest.approx(0.8, abs=0.03) == in_train / (in_train + in_test)
