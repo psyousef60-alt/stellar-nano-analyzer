@@ -16,6 +16,7 @@ ENV/
 
 # Raw / Large Datasets (prevent GitHub 100MB limit errors)
 *.csv
+!data/sample_template.csv
 data/raw/
 
 # IDE & OS Files
@@ -27,9 +28,3 @@ Thumbs.db
 # Environment Variables & Secrets
 .env
 .streamlit/secrets.toml
-
-# Tooling caches
-.pytest_cache/
-.ruff_cache/
-.coverage
-htmlcov/

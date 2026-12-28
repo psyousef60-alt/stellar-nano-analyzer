@@ -58,7 +58,7 @@ CORE_FEATURES = ["redshift", "u", "g", "r", "i", "z"]
 META_FEATURES = ["alpha", "delta", "plate", "MJD"]
 RAW_FEATURES = CORE_FEATURES + META_FEATURES
 BAND_NAMES = ["u", "g", "r", "i", "z"]
-BENCHMARK_FEATURES = ["u", "g", "r", "i", "z", "redshift", "u_g", "g_r", "r_i", "i_z"]  # matches feature_names.joblib
+BENCHMARK_FEATURES = ["u", "g", "r", "i", "z", "redshift", "plate", "MJD", "alpha", "delta"]  # verified notebook run
 CLASS_ORDER = ["GALAXY", "QSO", "STAR"]
 DISPLAY_ORDER = ["STAR", "GALAXY", "QSO"]
 COLOR_PAIRS = [("u", "g"), ("g", "r"), ("r", "i"), ("i", "z")]
@@ -150,20 +150,20 @@ CONFUSION = np.array([[11744, 120, 25],
                       [2, 0, 4317]])
 
 FEATURE_IMPORTANCE = {
-    "redshift": 0.556, "g_r": 0.116, "r_i": 0.110, "u_g": 0.056, "i_z": 0.045,
+    "redshift": 0.556, "MJD": 0.116, "alpha": 0.110, "plate": 0.056, "delta": 0.045,
     "z": 0.033, "g": 0.028, "i": 0.021, "r": 0.020, "u": 0.014,
 }
 FEATURE_GROUP = {
     "redshift": "Spectroscopic redshift",
-    "u_g": "Colour indices", "g_r": "Colour indices",
-    "r_i": "Colour indices", "i_z": "Colour indices",
     "u": "Photometric bands", "g": "Photometric bands", "r": "Photometric bands",
     "i": "Photometric bands", "z": "Photometric bands",
+    "MJD": "Survey metadata", "alpha": "Survey metadata",
+    "plate": "Survey metadata", "delta": "Survey metadata",
 }
 GROUP_COLOR = {
     "Spectroscopic redshift": OK_COLOR,
-    "Colour indices": WARN_COLOR,
     "Photometric bands": "#94A3B8",
+    "Survey metadata": BAD_COLOR,
 }
 
 # Class shares of the cleaned dataset (notebook 01)
@@ -2220,13 +2220,12 @@ def render_benchmark_tab(art=None) -> None:
               <p>Redshift measures how far a spectrum is stretched. Milky Way stars sit near z = 0, galaxies spread across low to
               moderate z, and distant quasars reach high z, so one number already separates most of the classes. This is physics,
               not a quirk of the data.</p></div>
-            <div class="callout warn"><div class="h">Colour indices carry the other {by_group['Colour indices'] * 100:.1f}%</div>
-              <p>The four colour indices (g{MINUS}r 11.6%, r{MINUS}i 11.0%, u{MINUS}g 5.6%, i{MINUS}z 4.5%) add up to
-              {by_group['Colour indices'] * 100:.1f}%, nearly three times the {by_group['Photometric bands'] * 100:.1f}% of the five raw
-              bands. A magnitude mixes brightness with distance, while a difference between two bands isolates the slope of the
-              spectrum, so the indices are the more useful form of the same five measurements. That is also the catch: the ten bars
-              are not independent evidence. And because redshift alone carries {FEATURE_IMPORTANCE['redshift'] * 100:.1f}%, this model
-              leans on a spectroscopic measurement, so the score would not hold for objects with photometry only.</p></div>""")
+            <div class="callout warn"><div class="h">Survey-targeting effect: limitation and future work</div>
+              <p>MJD, alpha, plate and delta together carry {by_group['Survey metadata'] * 100:.1f}% of the importance, nearly three
+              times the {by_group['Photometric bands'] * 100:.1f}% of all five optical bands combined. SDSS assigns plates and
+              observing nights to targeted sky regions, so these columns can encode where and when the survey looked instead of
+              what an object is, and the test score may be optimistic for new sky regions. Next step: benchmark a purely physical
+              model on u, g, r, i, z, redshift and the colour indices u{MINUS}g, g{MINUS}r, r{MINUS}i, i{MINUS}z.</p></div>""")
 
 
 # =============================================================================
